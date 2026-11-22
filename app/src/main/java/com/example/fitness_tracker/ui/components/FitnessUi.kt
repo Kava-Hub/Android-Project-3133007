@@ -68,7 +68,6 @@ import kotlin.math.sin
 internal val CardShape = RoundedCornerShape(22.dp)
 internal val RingColors = listOf(MovePink, ExerciseGreen, StandCyan)
 
-// Every tap uses the same quick compression. The platform ripple and semantics remain available.
 @Composable
 internal fun Modifier.press(
     role: Role = Role.Button,
@@ -233,14 +232,12 @@ internal fun ActivityRings(
             val endColor = lerp(shades.first, shades.second, fraction.coerceAtMost(1f))
 
             if (complete) {
-                // Paint the last visible revolution. Its seam follows the overlapping tip,
-                // rather than leaving a permanent color jump at twelve o'clock.
+
                 rotate(endAngle, center) {
                     drawCircle(Brush.sweepGradient(listOf(shades.first, shades.second), center), radius, style = style)
                 }
             } else {
-                // Rotate the canvas, not the stops: the shader's seam stays outside the arc.
-                // Butt ends plus solid caps prevent the shader wrapping inside a round start cap.
+
                 val gradient = Brush.sweepGradient(
                     0f to shades.first, fraction to endColor, 1f to shades.second, center = center,
                 )
@@ -251,14 +248,13 @@ internal fun ActivityRings(
                 drawCircle(shades.first, capRadius, center + Offset(0f, -radius))
             }
 
-            // Mask the shadow to this band's inner and outer edges before layering the tail over it.
             val lane = Path().apply {
                 fillType = PathFillType.EvenOdd
                 addOval(Rect(center, radius + capRadius))
                 addOval(Rect(center, radius - capRadius))
             }
             val shadowRadius = capRadius * 2f
-            // Keep the painted arc continuous by casting the shadow only beyond the tail.
+
             val side = radial * shadowRadius
             val forward = Offset(-radial.y, radial.x) * shadowRadius
             val exposedEdge = Path().apply {
@@ -308,7 +304,7 @@ internal enum class Glyph {
     Steps, Route, Trend, Clock, Play, Pause, Stop, Edit, Grid, Close
 }
 
-// These monochrome pictograms share a 24 point grid, so they stay crisp at every density.
+@Suppress("ModifierParameter")
 @Composable
 internal fun FitnessIcon(glyph: Glyph, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {

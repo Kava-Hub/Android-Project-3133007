@@ -1,6 +1,5 @@
 package com.example.fitness_tracker.ui.summary
 
-import android.graphics.ImageDecoder
 import android.provider.Settings
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,7 +37,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
-import java.io.File
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
@@ -47,17 +45,40 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun AccountAvatar(account: AccountSettings, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val bitmap by produceState<android.graphics.Bitmap?>(null, account.avatar) {
-        value = withContext(Dispatchers.IO) { account.avatar?.let { runCatching { android.graphics.BitmapFactory.decodeFile(it) }.getOrNull() } }
+        value = withContext(Dispatchers.IO) { account.avatar?.let { runCatching { AvatarStore(context).decode(it) }.getOrNull() } }
     }
     if (bitmap == null) Avatar(account.initials, modifier, palette = 3)
     else Image(bitmap!!.asImageBitmap(), "Profile photo", modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop)
 }
 
 @Composable
-internal fun ProfileScreen(account: AccountSettings, open: (String) -> Unit) {
+internal fun ProfileScreen(account: AccountSettings, open: (String) -> Unit, erase: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exportStatus by remember { mutableStateOf<String?>(null) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            exportStatus = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = FitnessStore(context).exportOwnData()
+                    checkNotNull(context.contentResolver.openOutputStream(uri)).bufferedWriter().use { it.write(json) }
+                }.fold({ "Your data was exported." }, { "Export failed. Please try again." })
+            }
+        }
+    }
+    var confirmErase by remember { mutableStateOf(false) }
+    if (confirmErase) AlertDialog(onDismissRequest = { confirmErase = false },
+        title = { Text("Delete all local data?") },
+        text = { Text("This permanently removes your profile, photos, workouts, activity and friends’ shared activity from this device.") },
+        confirmButton = { TextButton(onClick = { confirmErase = false; erase() }) { Text("Delete all data") } },
+        dismissButton = { TextButton(onClick = { confirmErase = false }) { Text("Cancel") } })
     ScreenColumn {
         PageTitle("Account")
+        ActionButton("Export my data", { exporter.launch("athlima-data.json") })
+        exportStatus?.let { Text(it, color = TextMuted) }
+        ActionButton("Delete my local data", { confirmErase = true })
         Panel(Modifier.fillMaxWidth(), onClick = { open("identity") }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 AccountAvatar(account)
@@ -98,7 +119,6 @@ internal fun IdentityScreen(account: AccountSettings, save: (AccountSettings) ->
             } }
             result.onSuccess { path ->
                 save(currentAccount.copy(avatar = path))
-                currentAccount.avatar?.let { File(it).delete() }
             }.onFailure { error = "Unable to read this photo. Please choose another image." }
             loading = false
         }
@@ -110,8 +130,8 @@ internal fun IdentityScreen(account: AccountSettings, save: (AccountSettings) ->
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         else ActionButton("Upload from library", { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = Glyph.Plus)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (nameSaved) Text("Name saved", color = FocusGreen)
-        if (account.avatar != null) ActionButton("Remove photo", { save(account.copy(avatar = null)); File(account.avatar).delete() })
+        if (nameSaved && account.name == name.trim()) Text("Name saved", color = FocusGreen)
+        if (account.avatar != null) ActionButton("Remove photo", { save(account.copy(avatar = null)) })
         if (name.isNotBlank()) ActionButton("Save Name", { save(account.copy(name = name.trim())); error = null; nameSaved = true }, primary = true)
     }
 }
@@ -123,7 +143,7 @@ internal fun NotificationSettingsScreen(account: AccountSettings, save: (Account
         PageTitle("Notifications")
         Text("Android permission must also be enabled. Stand reminders are periodic reminders between 09:00 and 21:00; this phone does not yet detect sitting.", color = TextMuted)
         ActionButton("Android Notification Settings", {
-            // implicit intent: Android resolves the appropriate system settings activity.
+
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         })
         NotificationSwitch("Stand Reminders", "A gentle hourly reminder to get up and move.", account.standReminders) { save(account.copy(standReminders = it)) }
@@ -175,6 +195,7 @@ private fun Wheel(values: List<String>, selected: Int, label: String, modifier: 
                 list.layoutInfo.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
                     ?.let {
                         currentSelect(it.index)
+
                         delay(40)
                         if (it.index != currentSelected) list.animateScrollToItem(currentSelected)
                     }
@@ -225,7 +246,7 @@ internal fun HealthDetailsScreen(profile: UserProfile?, units: MeasureUnits, sav
         }
         if (date > LocalDate.now()) Text("Date of birth cannot be in the future.", color = MaterialTheme.colorScheme.error)
         else ActionButton("Save Health Details", { save(UserProfile(date, sex, height, weight)); saved = true }, primary = true)
-        if (saved) Text("Health details saved", color = FocusGreen, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (saved && profile == UserProfile(date, sex, height, weight)) Text("Health details saved", color = FocusGreen, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
     editing?.let { field ->
         AlertDialog(onDismissRequest = { editing = null }, title = { Text(field) }, confirmButton = { TextButton(onClick = { editing = null }) { Text("Done") } },
@@ -235,7 +256,7 @@ internal fun HealthDetailsScreen(profile: UserProfile?, units: MeasureUnits, sav
                         "Date of Birth" -> {
                             Wheel((1..31).map(Int::toString), date.dayOfMonth - 1, "Day", Modifier.weight(1f)) { day = validBirthDate(year, month, it + 1).dayOfMonth }
                             Wheel(Month.entries.map { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }, month - 1, "Month", Modifier.weight(1.6f)) { month = it + 1 }
-                            Wheel((1876..2026).map(Int::toString), year - 1876, "Year", Modifier.weight(1f)) { year = it + 1876 }
+                            Wheel((1876..LocalDate.now().year).map(Int::toString), year - 1876, "Year", Modifier.weight(1f)) { year = it + 1876 }
                         }
                         "Sex" -> Wheel(BiologicalSex.entries.map { it.label }, sex.ordinal, "Sex", Modifier.weight(1f)) { sex = BiologicalSex.entries[it] }
                         "Height" -> if (!imperial) Wheel((30..275).map(Int::toString), height.roundToInt() - 30, "cm", Modifier.weight(1f)) { height = (it + 30).toDouble() }
@@ -245,8 +266,8 @@ internal fun HealthDetailsScreen(profile: UserProfile?, units: MeasureUnits, sav
                                 Text("ft")
                                 Wheel((0..11).map(Int::toString), inches % 12, "Inches", Modifier.weight(1f)) { height = inchesToCm((inches / 12 * 12 + it).coerceIn(12, 108)) }
                             }
-                        "Weight" -> if (!imperial) Wheel((0..454).map(Int::toString), weight.roundToInt(), "kg", Modifier.weight(1f)) { weight = it.toDouble() }
-                            else Wheel((0..900).map(Int::toString), kgToPounds(weight).roundToInt().coerceAtMost(900), "lb", Modifier.weight(1f)) { weight = poundsToKg(it) }
+                        "Weight" -> if (!imperial) Wheel((1..454).map(Int::toString), weight.roundToInt() - 1, "kg", Modifier.weight(1f)) { weight = (it + 1).toDouble() }
+                            else Wheel((3..900).map(Int::toString), kgToPounds(weight).roundToInt().coerceIn(3, 900) - 3, "lb", Modifier.weight(1f)) { weight = poundsToKg(it + 3) }
                     }
                 }
             })

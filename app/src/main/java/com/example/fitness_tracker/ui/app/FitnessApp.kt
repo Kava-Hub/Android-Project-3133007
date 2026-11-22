@@ -5,7 +5,6 @@ import androidx.compose.runtime.setValue
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.fitness_tracker.AthlimaApplication
 import com.example.fitness_tracker.data.*
 import com.example.fitness_tracker.ui.components.*
 import com.example.fitness_tracker.ui.summary.*
@@ -46,33 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.example.fitness_tracker.ui.app.FitnessViewModel
-import com.example.fitness_tracker.ui.components.FitnessIcon
-import com.example.fitness_tracker.ui.components.Glyph
-import com.example.fitness_tracker.ui.components.LocalMeasureUnits
-import com.example.fitness_tracker.ui.components.press
-import com.example.fitness_tracker.ui.sharing.SharingScreen
-import com.example.fitness_tracker.ui.summary.ActivityDetails
-import com.example.fitness_tracker.ui.summary.CategoriesScreen
-import com.example.fitness_tracker.ui.summary.CategoryDetails
-import com.example.fitness_tracker.ui.summary.EditSummaryScreen
-import com.example.fitness_tracker.ui.summary.GoalScreen
-import com.example.fitness_tracker.ui.summary.HealthDetailsScreen
-import com.example.fitness_tracker.ui.summary.IdentityScreen
-import com.example.fitness_tracker.ui.summary.LogActivityScreen
-import com.example.fitness_tracker.ui.summary.NotificationSettingsScreen
-import com.example.fitness_tracker.ui.summary.ProfileScreen
-import com.example.fitness_tracker.ui.summary.SummaryScreen
-import com.example.fitness_tracker.ui.summary.UnitsScreen
 import com.example.fitness_tracker.ui.theme.*
-import com.example.fitness_tracker.ui.workout.ActiveWorkout
-import com.example.fitness_tracker.ui.workout.PrepareWorkout
-import com.example.fitness_tracker.ui.workout.WorkoutScreen
-import com.example.fitness_tracker.ui.workout.WorkoutSessionScreen
-import com.example.fitness_tracker.ui.workout.WorkoutViewModel
 
 private enum class FitnessTab(val title: String, val glyph: Glyph) {
     Summary("Summary", Glyph.Rings),
@@ -87,7 +62,12 @@ internal fun FitnessApp(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val workoutState by workoutModel.state.collectAsStateWithLifecycle()
-    val application = LocalContext.current.applicationContext as AthlimaApplication
+    if (state.loading || state.storageError != null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(state.storageError ?: "Opening your activity…")
+        }
+        return
+    }
     if (!state.onboardingComplete) {
         OnboardingRoute()
         return
@@ -111,7 +91,7 @@ internal fun FitnessApp(
         path = path.dropLast(1)
     }
     fun finishWorkout() {
-        // Return to Workout rather than leaving the old setup form behind the saved session.
+
         path.forEach(pages::removeState)
         path = emptyList()
     }
@@ -136,24 +116,23 @@ internal fun FitnessApp(
                     }
                 }
             }
-            // Tabs and detail screens keep separate scroll positions and selection state.
+
             pages.SaveableStateProvider(route ?: "tab/${tab.name}") {
                 when {
                     route == null -> when (tab) {
                         FitnessTab.Summary -> SummaryScreen(goals, goalsConfirmed, cards, sessions, ::open, state.account, state.week, state.awards.count { it.unlocked })
                         FitnessTab.Workout -> WorkoutScreen(sessions, ::open)
-                        FitnessTab.Sharing -> SharingScreen(DemoFriends, ::open)
+                        FitnessTab.Sharing -> SharingScreen(state.friends, ::open)
                     }
-                    route == "activity" -> ActivityDetails(state.week, goals, sessions = sessions, sample = state.activity.isEmpty(), goalsByDate = state.activity.associate { it.day.date to it.goals }, onSession = { open("session/${it.id}") })
+                    route == "activity" -> ActivityDetails(state.week, goals, sessions = sessions, sample = false, goalsByDate = state.activity.associate { it.day.date to it.goals }, onSession = { open("session/${it.id}") })
                     route == "category/Awards" -> AwardsScreen(state.awards) { open("log") }
                     route == "log" -> LogActivityScreen(state.activity) { model.saveActivity(it); back() }
-                    route == "profile" -> ProfileScreen(state.account, ::open)
+                    route == "profile" -> ProfileScreen(state.account, ::open, model::eraseAll)
                     route == "identity" -> IdentityScreen(state.account, model::saveAccount)
                     route == "health" -> HealthDetailsScreen(state.profile, state.account.units, model::saveProfile)
                     route == "units" -> UnitsScreen(state.account, model::saveAccount)
                     route == "notifications" -> NotificationSettingsScreen(state.account) {
                         model.saveAccount(it)
-                        com.example.fitness_tracker.notifications.StandReminder.schedule(application)
                     }
                     route == "goals" -> GoalScreen(goals) {
                         model.saveGoals(it)
@@ -184,7 +163,6 @@ internal fun FitnessApp(
                             onSave = {
                                 val log = workoutModel.log(WorkoutType.valueOf(parts[1]))
                                 model.saveSession(log)
-                                application.notifications.workoutSaved(log)
                                 workoutModel.clear()
                                 finishWorkout()
                                 open("session/${log.id}")
@@ -199,8 +177,9 @@ internal fun FitnessApp(
                         sessions.firstOrNull { it.id.toString() == route.substringAfter('/') }?.let { WorkoutSessionScreen(it) }
                     }
                     route.startsWith("friend/") -> {
-                        val friend = DemoFriends[route.substringAfter('/').toInt()]
-                        ActivityDetails(friend.week, Goals(), friend.name, friend.highlight)
+                        state.friends.getOrNull(route.substringAfter('/').toIntOrNull() ?: -1)?.let { friend ->
+                            ActivityDetails(friend.week, Goals(), friend.name, friend.highlight)
+                        }
                     }
                 }
             }

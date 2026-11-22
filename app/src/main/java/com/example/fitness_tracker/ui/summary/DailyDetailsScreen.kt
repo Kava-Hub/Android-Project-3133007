@@ -33,30 +33,19 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-internal fun ActivityDetails(
-    week: List<ActivityDay>,
-    goals: Goals,
-    title: String = "Activity",
-    highlight: String? = null,
-    sample: Boolean = true,
-    goalsByDate: Map<java.time.LocalDate, Goals> = emptyMap(),
-    sessions: List<WorkoutLog> = emptyList(),
-    onSession: (WorkoutLog) -> Unit = {}
-) {
-    if (week.isEmpty()) {
-        ScreenColumn {
-            PageTitle(title); Text("No activity recorded yet")
-        };
-        return
-    }
+internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: String = "Activity",
+    highlight: String? = null, sample: Boolean = false, goalsByDate: Map<java.time.LocalDate, Goals> = emptyMap(), sessions: List<WorkoutLog> = emptyList(), onSession: (WorkoutLog) -> Unit = {}) {
+    if (week.isEmpty()) { ScreenColumn { PageTitle(title); Text("No activity recorded yet") }; return }
     var selected by rememberSaveable { mutableIntStateOf(week.lastIndex) }
     val day = week[selected.coerceIn(week.indices)]
     val dayGoals = goalsByDate[day.date] ?: goals
     val scroll = rememberScrollState()
     val layer = rememberGraphicsLayer()
-    val shade by animateFloatAsState(if (scroll.value > 20) 0.85f else 1f, label = "Header shade")
+    val scrolled by remember { derivedStateOf { scroll.value > 20 } }
+    val shade by animateFloatAsState(if (scrolled) 0.85f else 1f, label = "Header shade")
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+
             Column(Modifier.fillMaxSize().drawWithContent {
                 layer.record { this@drawWithContent.drawContent() }; drawLayer(layer)
             }.verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 148.dp, bottom = 32.dp),
@@ -102,15 +91,7 @@ internal fun ActivityDetails(
     }
 }
 
-@Composable private fun HourChart(
-    label: String,
-    value: String,
-    bins: List<Int>,
-    tint: Color,
-    total: String,
-    stand: Boolean = false,
-    available: Boolean = true
-) {
+@Composable private fun HourChart(label: String, value: String, bins: List<Int>, tint: Color, total: String, stand: Boolean = false, available: Boolean = true) {
     var selected by rememberSaveable(label) { mutableIntStateOf(-1) }
     Column {
         Text(label, fontSize = 21.sp)
@@ -120,36 +101,18 @@ internal fun ActivityDetails(
             Text(total, color = tint, fontSize = 13.sp)
             return@Column
         }
-        Text(
-            if (selected >= 0) "%02d:00 · %d %s".format(selected, bins[selected],
-            if (stand) "stand hour" else if (label == "Move") "kcal" else "min")
-            else "Tap a bar for hourly details", color = TextMuted, fontSize = 12.sp
-        )
-        Row(
-            Modifier.fillMaxWidth().height(100.dp).padding(top = 12.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+        Text(if (selected >= 0) "%02d:00 · %d %s".format(selected, bins[selected], if (stand) "stand hour" else if (label == "Move") "kcal" else "min") else "Tap a bar for hourly details", color = TextMuted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().height(100.dp).padding(top = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val max = bins.maxOrNull()?.coerceAtLeast(1) ?: 1
             bins.forEachIndexed { hour, count ->
                 val fraction by animateFloatAsState(count.toFloat() / max, label = "Hourly bar")
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().press { selected = hour }.semantics { contentDescription = "$label at $hour:00, $count" },
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().fillMaxHeight(fraction.coerceAtLeast(0.025f))
-                            .then(if (stand) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) else Modifier)
-                            .background(tint.copy(alpha = if (selected < 0 || selected == hour) 1f else 0.4f))
-                    )
+                Box(Modifier.weight(1f).fillMaxHeight().press { selected = hour }
+                    .semantics { contentDescription = "$label at $hour:00, $count" }, contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(fraction.coerceAtLeast(0.025f)).then(if (stand) Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) else Modifier).background(tint.copy(alpha = if (selected < 0 || selected == hour) 1f else 0.4f)))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            listOf("00:00", "06:00", "12:00", "18:00").forEach{
-                Text(it, Modifier.weight(1f), color = TextMuted, fontSize = 12.sp)
-            }
-        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { listOf("00:00", "06:00", "12:00", "18:00").forEach { Text(it, Modifier.weight(1f), color = TextMuted, fontSize = 12.sp) } }
         Text(total, color = tint, fontSize = 13.sp)
     }
 }

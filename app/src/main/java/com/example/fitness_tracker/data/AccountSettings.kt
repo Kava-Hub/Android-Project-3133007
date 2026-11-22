@@ -7,16 +7,7 @@ internal data class AccountSettings(
     val units: MeasureUnits = MeasureUnits.Metric,
     val standReminders: Boolean = false,
     val goalCompletions: Boolean = true,
-    val activitySharing: Boolean = true,
+    val activitySharing: Boolean = false,
 ) {
-    val initials get() =
-        name.trim()
-        .split(Regex("\\s+"))
-        .take(2)
-        .mapNotNull {
-            it.firstOrNull()
-        }
-        .joinToString("")
-        .uppercase()
-        .ifEmpty { "A" }
+    val initials get() = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull() }.joinToString("").uppercase().ifEmpty { "A" }
 }

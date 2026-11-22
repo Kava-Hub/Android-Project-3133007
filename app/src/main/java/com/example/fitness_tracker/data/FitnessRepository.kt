@@ -5,66 +5,114 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlin.collections.filterNot
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 
 internal data class FitnessState(
-    val goals: Goals,
-    val goalsConfirmed: Boolean,
-    val cards: Set<Category>,
-    val savedSessions: List<WorkoutLog>,
-    val profile: UserProfile?,
-    val onboardingComplete: Boolean,
+    val goals: Goals = Goals(),
+    val goalsConfirmed: Boolean = false,
+    val cards: Set<Category> = Category.entries.toSet(),
+    val savedSessions: List<WorkoutLog> = emptyList(),
+    val profile: UserProfile? = null,
+    val onboardingComplete: Boolean = false,
     val account: AccountSettings = AccountSettings(),
     val activity: List<ActivityEntry> = emptyList(),
+    val loading: Boolean = true,
+    val storageError: String? = null,
+    val friends: List<Friend> = emptyList(),
 ) {
     val awards get() = Awards.evaluate(activity)
-    val week get() = if (activity.isEmpty()) DemoWeek else (6 downTo 0).map { offset ->
+    val week get() = (6 downTo 0).map { offset ->
         val date = LocalDate.now().minusDays(offset.toLong())
         activity.firstOrNull { it.day.date == date }?.day ?: ActivityDay(date, 0, 0, 0, 0, 0.0)
     }
-    val sessions get() = savedSessions + DemoSessions
+    val sessions get() = savedSessions.asReversed()
 }
 
-/** Single source of truth for persisted app data. Screens observe state and send actions upwards. */
 internal class FitnessRepository(private val store: FitnessStore) {
-    private val mutableState = MutableStateFlow(FitnessState(
-        store.goals(), store.goalsConfirmed(), store.visibleCards(), store.sessions(),
-        store.profile(), store.onboardingComplete(), store.account(), store.activity(),
-    ))
+    private val mutableState = MutableStateFlow(FitnessState())
     val state = mutableState.asStateFlow()
+    private val queue = Channel<() -> Unit>(Channel.UNLIMITED)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    init {
+        scope.launch {
+            try { store.initialize(); reload() }
+            catch (_: Exception) { mutableState.update { it.copy(loading = false, storageError = "Stored data could not be opened. Restart the app to retry. Your data has been preserved.") } }
+            for (action in queue) {
+                try { action() }
+                catch (_: Exception) { mutableState.update { it.copy(storageError = "Your changes could not be saved. Restart the app to retry.") } }
+            }
+        }
+    }
+    suspend fun awaitIdle() {
+        val completed = CompletableDeferred<Unit>()
+        check(queue.trySend { completed.complete(Unit) }.isSuccess)
+        completed.await()
+    }
+    fun close() { queue.close(); scope.cancel() }
+    private fun reload() {
+        mutableState.value = FitnessState(store.goals(), store.goalsConfirmed(), store.visibleCards(), store.sessions(),
+            store.profile(), store.onboardingComplete(), store.account(), store.activity(), loading = false, friends = store.friends())
+    }
+    private fun dispatch(action: () -> Unit) {
+        check(queue.trySend { check(state.value.storageError == null) { "Storage unavailable" }; action() }.isSuccess)
+    }
+    fun saveGoals(goals: Goals) = dispatch { commitGoals(goals) }
+    fun saveCards(cards: Set<Category>) = dispatch { commitCards(cards) }
+    fun saveSession(log: WorkoutLog, saved: (FitnessState) -> Unit = {}) = dispatch { val before = state.value; commitSession(log); if (before != state.value) saved(before) }
+    fun saveProfile(profile: UserProfile) = dispatch { commitProfile(profile) }
+    fun completeOnboarding() = dispatch { commitOnboarding() }
+    fun saveAccount(account: AccountSettings) = dispatch { commitAccount(account) }
+    fun saveActivity(day: ActivityDay, saved: (FitnessState) -> Unit = {}) = dispatch { val before = state.value; commitActivity(day); saved(before) }
+    fun eraseAll() = dispatch { store.erase(); store.deleteAvatars(); reload() }
+    fun saveFriends(friends: List<Friend>) = dispatch { store.saveFriends(friends); reload() }
 
-    fun saveGoals(goals: Goals) {
+    private fun commitGoals(goals: Goals) {
         require(goals.move > 0 && goals.exercise > 0 && goals.stand in 1..24)
-        if (state.value.goalsConfirmed && state.value.goals.move != goals.move) store.setPendingMoveGoal(true)
-        store.saveGoals(goals)
+        store.transaction {
+            if (state.value.goalsConfirmed && state.value.goals.move != goals.move) store.setPendingMoveGoal(true)
+            store.saveGoals(goals)
+        }
         mutableState.update { it.copy(goals = goals, goalsConfirmed = true) }
     }
-    fun saveCards(cards: Set<Category>) {
+    private fun commitCards(cards: Set<Category>) {
         store.saveCards(cards)
         mutableState.update { it.copy(cards = cards) }
     }
-    fun saveSession(log: WorkoutLog) {
-        val sessions = listOf(log) + state.value.savedSessions
-        store.saveSessions(sessions)
-        mutableState.update { it.copy(savedSessions = sessions) }
+    private fun commitSession(log: WorkoutLog) {
+        require(log.id > 0 && log.seconds in 0..604800 && log.date <= LocalDate.now())
+        if (state.value.savedSessions.any { it.id == log.id }) return
+        val sessions = state.value.savedSessions + log
         val old = state.value.activity.firstOrNull { it.day.date == log.date }?.day ?: ActivityDay(log.date, 0, 0, 0, 0, 0.0)
-        // measure the duration
-        saveActivity(old.copy(exercise = old.exercise + (log.seconds / 60).toInt()))
+        val day = old.copy(exercise = Math.addExact(old.exercise, (log.seconds / 60).toInt()))
+        store.transaction {
+            store.saveSessions(sessions)
+            persistActivity(day)
+        }
+        reload()
     }
-    fun saveProfile(profile: UserProfile) {
+    private fun commitProfile(profile: UserProfile) {
+        require(profile.dateOfBirth <= LocalDate.now() && profile.heightCm.isFinite() && profile.heightCm in 30.0..275.0 && profile.weightKg.isFinite() && profile.weightKg in 1.0..454.0)
         store.saveProfile(profile)
         mutableState.update { it.copy(profile = profile) }
     }
-    fun completeOnboarding() {
+    private fun commitOnboarding() {
         store.completeOnboarding()
         mutableState.update { it.copy(onboardingComplete = true) }
     }
-    fun saveAccount(account: AccountSettings) {
+    private fun commitAccount(account: AccountSettings) {
+        require(account.name.isNotBlank() && account.name.length <= 60)
+        val oldAvatar = state.value.account.avatar
         store.saveAccount(account)
+        if (oldAvatar != account.avatar) store.deleteAvatar(oldAvatar)
         mutableState.update { it.copy(account = account) }
     }
 
-    fun saveActivity(day: ActivityDay) {
+    private fun commitActivity(day: ActivityDay) {
+        store.transaction { persistActivity(day) }
+        reload()
+    }
+    private fun persistActivity(day: ActivityDay) {
         require(day.date <= LocalDate.now() && day.move >= 0 && day.exercise >= 0 && day.stand in 0..24 && day.steps >= 0 && day.distance.isFinite() && day.distance >= 0)
         val prior = state.value.activity.firstOrNull { it.day.date == day.date }
         val pending = store.pendingMoveGoal() && day.date == LocalDate.now()
@@ -73,6 +121,5 @@ internal class FitnessRepository(private val store: FitnessStore) {
         if (pending && entry.newMoveGoal) store.setPendingMoveGoal(false)
         val updated = (state.value.activity.filterNot { it.day.date == day.date } + entry).sortedBy { it.day.date }
         store.saveActivity(updated)
-        mutableState.update { it.copy(activity = updated) }
     }
 }

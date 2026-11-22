@@ -73,6 +73,8 @@ internal class OnboardingViewModel(
             OnboardingStep.Notifications -> Unit
         }
     }
+
+    fun skipProfile() { if (state.value.step == OnboardingStep.Profile) update(state.value.copy(step = OnboardingStep.MoveGoal)) }
     fun finish() = repository.completeOnboarding()
 
     companion object {

@@ -40,9 +40,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.fitness_tracker.ui.onboarding.OnboardingState
-import com.example.fitness_tracker.ui.onboarding.OnboardingStep
-import com.example.fitness_tracker.ui.onboarding.OnboardingViewModel
 import com.example.fitness_tracker.data.BiologicalSex
 import com.example.fitness_tracker.domain.MoveGoalRules
 import com.example.fitness_tracker.domain.ProfileDraft
@@ -63,10 +60,11 @@ internal fun OnboardingRoute(model: OnboardingViewModel = viewModel(factory = On
     var requesting by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         requesting = false
+
         model.finish()
     }
     BackHandler(state.step != OnboardingStep.Welcome && !requesting) { model.back() }
-    OnboardingScreen(state, model::edit, model::selectGoal, model::adjustGoal, model::back, requesting) {
+    OnboardingScreen(state, model::edit, model::selectGoal, model::adjustGoal, model::back, requesting, model::skipProfile) {
         focus.clearFocus()
         if (state.step != OnboardingStep.Notifications) model.next()
         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
@@ -86,9 +84,11 @@ internal fun OnboardingScreen(
     adjustGoal: (Int) -> Unit,
     back: () -> Unit,
     requesting: Boolean = false,
+    skipProfile: () -> Unit = {},
     next: () -> Unit,
 ) {
     val background = if (state.step == OnboardingStep.Welcome) CardGrey else ScreenBlack
+
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(Modifier.fillMaxSize().background(background).safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 24.dp)) {
@@ -113,6 +113,10 @@ internal fun OnboardingScreen(
                             OnboardingStep.Notifications -> NotificationsContent()
                         }
                     }
+                }
+                if (state.step == OnboardingStep.Profile) {
+                    Text("Optional details, encrypted on this device. You can delete them in Account.", color = TextMuted)
+                    TextButton(onClick = skipProfile) { Text("Skip health details") }
                 }
                 Button(
                     onClick = next,
@@ -226,6 +230,7 @@ private fun MoveGoalContent(goal: Int, select: (Int) -> Unit, adjust: (Int) -> U
     OnboardingTitle("Your Daily Move Goal")
     Text("Set a goal based on how active you are, or how active you’d like to be, each day.",
         Modifier.padding(top = 24.dp, bottom = 36.dp), textAlign = TextAlign.Center, fontSize = 16.sp, lineHeight = 24.sp)
+
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         val presets = MoveGoalRules.presets.entries.toList()
         presets.forEachIndexed { index, (label, value) ->
@@ -264,6 +269,7 @@ private fun GoalAdjustButton(symbol: String, description: String, enabled: Boole
 
 @Composable
 private fun NotificationsContent() {
+
     Column(Modifier.widthIn(max = 310.dp).fillMaxWidth().height(270.dp)
         .clip(RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF252527), Color(0xFF38383A))))

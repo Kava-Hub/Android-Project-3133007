@@ -2,18 +2,61 @@ package com.example.fitness_tracker.data
 
 import com.example.fitness_tracker.domain.ActivityEntry
 import android.content.Context
-import com.example.fitness_tracker.data.BiologicalSex
-import com.example.fitness_tracker.data.UserProfile
-import com.example.fitness_tracker.data.AccountSettings
-import com.example.fitness_tracker.data.MeasureUnits
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import kotlin.collections.map
 
-// local persistence boundary
-internal class FitnessStore(context: Context) {
-    private val prefs = context.getSharedPreferences("fitness", Context.MODE_PRIVATE)
+internal class FitnessStore(private val context: Context) {
+    private val prefs = EncryptedDatabase.get(context)
+
+    fun initialize() {
+        prefs.migrate()
+        val old = account().avatar
+        if (old != null && old.endsWith(".png")) {
+            val file = java.io.File(old)
+            if (file.parentFile == context.filesDir && file.exists()) {
+                val encrypted = AvatarStore(context).encryptLegacy(file)
+                saveAccount(account().copy(avatar = encrypted))
+                file.delete()
+            }
+        }
+    }
+    fun deleteAvatar(path: String?) {
+        path?.let { java.io.File(it) }?.takeIf { it.parentFile == context.filesDir && it.name.startsWith("avatar-") }?.delete()
+    }
+    fun deleteAvatars() { context.filesDir.listFiles()?.filter { it.name.startsWith("avatar-") }?.forEach { it.delete() } }
+    fun friends(): List<Friend> {
+        val array = JSONArray(prefs.getString("friends", "[]"))
+        return List(array.length()) { i ->
+            val f = array.getJSONObject(i); val week = f.getJSONArray("week")
+            Friend(f.getString("name"), f.getString("initials"), f.getInt("palette"), List(week.length()) { j ->
+                val d = week.getJSONObject(j)
+                ActivityDay(LocalDate.parse(d.getString("date")), d.getInt("move"), d.getInt("exercise"), d.getInt("stand"), d.getInt("steps"), d.getDouble("distance"))
+            }, f.getString("headline"), f.getString("highlight"))
+        }
+    }
+
+    fun saveFriends(friends: List<Friend>) {
+        require(friends.all { it.week.isNotEmpty() })
+        val array = JSONArray()
+        friends.forEach { f ->
+            val week = JSONArray()
+            f.week.forEach { d -> week.put(JSONObject().put("date", d.date.toString()).put("move", d.move).put("exercise", d.exercise).put("stand", d.stand).put("steps", d.steps).put("distance", d.distance)) }
+            array.put(JSONObject().put("name", f.name).put("initials", f.initials).put("palette", f.palette).put("week", week).put("headline", f.headline).put("highlight", f.highlight))
+        }
+        prefs.edit().putString("friends", array.toString()).apply()
+    }
+    fun <T> transaction(block: () -> T): T = prefs.transaction(block)
+    fun erase() = prefs.erase()
+
+    fun exportOwnData(): String = transaction {
+        JSONObject().put("formatVersion", 1)
+            .put("profile", prefs.getString("profile", null)?.let(::JSONObject) ?: JSONObject.NULL)
+            .put("sessions", JSONArray(prefs.getString("sessions", "[]")))
+            .put("activity", JSONArray(prefs.getString("activity", "[]")))
+            .put("goals", JSONObject().put("move", goals().move).put("exercise", goals().exercise).put("stand", goals().stand))
+            .put("name", account().name).put("units", account().units.name).toString(2)
+    }
 
     fun visibleCards() = prefs.getStringSet("cards", null)?.let { names ->
         Category.entries.filter { it.name in names }.toSet()
@@ -31,7 +74,7 @@ internal class FitnessStore(context: Context) {
             .putInt("stand", goals.stand).putBoolean("goals_confirmed", true).apply()
     }
 
-    fun sessions(): List<WorkoutLog> = runCatching {
+    fun sessions(): List<WorkoutLog> = run {
         val array = JSONArray(prefs.getString("sessions", "[]") ?: "[]")
         List(array.length()) { index ->
             val item = array.getJSONObject(index)
@@ -40,7 +83,7 @@ internal class FitnessStore(context: Context) {
                 item.getLong("seconds"), LocalDate.parse(item.getString("date")),
             )
         }
-    }.getOrDefault(emptyList())
+    }
 
     fun saveSessions(sessions: List<WorkoutLog>) {
         val array = JSONArray()
@@ -51,15 +94,11 @@ internal class FitnessStore(context: Context) {
         prefs.edit().putString("sessions", array.toString()).apply()
     }
 
-    fun profile(): UserProfile? = runCatching {
+    fun profile(): UserProfile? = run {
         val json = JSONObject(prefs.getString("profile", null) ?: return null)
-        UserProfile(
-            LocalDate.parse(json.getString("birthDate")),
-            BiologicalSex.valueOf(json.getString("sex")),
-            json.getDouble("heightCm"),
-            json.getDouble("weightKg")
-        )
-    }.getOrNull()
+        UserProfile(LocalDate.parse(json.getString("birthDate")),
+            BiologicalSex.valueOf(json.getString("sex")), json.getDouble("heightCm"), json.getDouble("weightKg"))
+    }
 
     fun saveProfile(profile: UserProfile) {
         val json = JSONObject().put("birthDate", profile.dateOfBirth.toString())
@@ -69,18 +108,15 @@ internal class FitnessStore(context: Context) {
 
     fun onboardingComplete() = prefs.getBoolean("onboarding_complete", false)
 
-    // completion is written only after the notification permission result, never on first launch.
     fun completeOnboarding() {
         prefs.edit().putBoolean("onboarding_complete", true).apply()
     }
 
     fun account() = AccountSettings(
         prefs.getString("name", "Athlima User") ?: "Athlima User", prefs.getString("avatar", null),
-        runCatching { MeasureUnits.valueOf(prefs.getString("units", "Metric")!!) }.getOrDefault(
-            MeasureUnits.Metric
-        ),
+        MeasureUnits.valueOf(prefs.getString("units", "Metric") ?: "Metric"),
         prefs.getBoolean("stand_reminders", false), prefs.getBoolean("goal_completions", true),
-        prefs.getBoolean("activity_sharing", true),
+        prefs.getBoolean("activity_sharing", false),
     )
     fun saveAccount(account: AccountSettings) {
         prefs.edit().putString("name", account.name).putString("avatar", account.avatar)
@@ -88,14 +124,14 @@ internal class FitnessStore(context: Context) {
             .putBoolean("goal_completions", account.goalCompletions).putBoolean("activity_sharing", account.activitySharing).apply()
     }
 
-    fun activity(): List<ActivityEntry> = runCatching {
+    fun activity(): List<ActivityEntry> = run {
         val array = JSONArray(prefs.getString("activity", "[]"))
         List(array.length()) { i ->
             val v = array.getJSONObject(i)
             ActivityEntry(ActivityDay(LocalDate.parse(v.getString("date")), v.getInt("move"), v.getInt("exercise"), v.getInt("stand"), v.getInt("steps"), v.getDouble("distance")),
                 Goals(v.getInt("moveGoal"), v.getInt("exerciseGoal"), v.getInt("standGoal")), v.optBoolean("newGoal"))
         }
-    }.getOrDefault(emptyList())
+    }
     fun saveActivity(entries: List<ActivityEntry>) {
         val array = JSONArray()
         entries.forEach { e -> array.put(JSONObject().put("date", e.day.date.toString()).put("move", e.day.move)

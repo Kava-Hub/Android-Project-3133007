@@ -33,7 +33,7 @@ internal fun SessionHistory(sessions: List<WorkoutLog>, onSelect: ((WorkoutLog) 
                 IconDisc(session.type.icon)
                 Column(Modifier.weight(1f)) {
                     Text(session.type.label, style = MaterialTheme.typography.titleMedium)
-                    Text(if (session.id < 0 && session.date == DemoToday) "Today" else session.date.shortDate(), color = TextMuted)
+                    Text(session.date.shortDate(), color = TextMuted)
                 }
                 Text(formatTimer(session.seconds), color = FocusGreen, style = MaterialTheme.typography.labelMedium)
                 if (onSelect != null) FitnessIcon(Glyph.Chevron, TextMuted, 14.dp)

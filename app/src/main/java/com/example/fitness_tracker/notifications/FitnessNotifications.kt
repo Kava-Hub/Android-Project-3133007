@@ -12,8 +12,7 @@ import androidx.core.content.ContextCompat
 import com.example.fitness_tracker.MainActivity
 import com.example.fitness_tracker.R
 import com.example.fitness_tracker.data.WorkoutLog
-import com.example.fitness_tracker.data.FitnessStore
-import kotlin.jvm.java
+import com.example.fitness_tracker.AthlimaApplication
 
 internal class FitnessNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -29,10 +28,10 @@ internal class FitnessNotifications(private val context: Context) {
     }
 
     fun goalCompleted(id: Int, title: String, message: String) {
-        if (FitnessStore(context).account().goalCompletions) post(id, title, message)
+        if ((context.applicationContext as AthlimaApplication).repository.state.value.account.goalCompletions) post(id, title, message)
     }
     fun sharedActivity(message: String) {
-        if (FitnessStore(context).account().activitySharing) post(21, "Activity Sharing", message)
+        if ((context.applicationContext as AthlimaApplication).repository.state.value.account.activitySharing) post(21, "Activity Sharing", message)
     }
     fun post(id: Int, title: String, message: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -44,6 +43,7 @@ internal class FitnessNotifications(private val context: Context) {
             .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(openApp).setAutoCancel(true).build()
+
         try { manager.notify(id, notification) } catch (_: SecurityException) { }
     }
 

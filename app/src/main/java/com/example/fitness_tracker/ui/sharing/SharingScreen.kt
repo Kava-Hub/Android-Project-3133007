@@ -31,7 +31,8 @@ internal fun SharingScreen(friends: List<Friend>, open: (String) -> Unit) {
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("Highlights", "Sample friends")
+                SectionTitle("Highlights", "Shared with you")
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(friends) { index, friend ->
                         HighlightCard(friend, Modifier.fillParentMaxWidth(0.83f)) { open("friend/$index") }
@@ -47,7 +48,7 @@ internal fun SharingScreen(friends: List<Friend>, open: (String) -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val progress = friend.week.last().progress(Goals())
+                            val progress = (friend.week.lastOrNull()?.progress(Goals()) ?: listOf(0f, 0f, 0f))
                             val closed = progress.count { it >= 1f }
                             Avatar(friend.initials, palette = friend.palette)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -15,8 +15,10 @@ import java.time.LocalDate
 
 internal data class WorkoutState(val seconds: Long = 0, val running: Boolean = false, val ending: Boolean = false)
 
-
 internal class WorkoutViewModel(private val savedState: SavedStateHandle) : ViewModel() {
+
+    private var sessionId: Long = savedState["sessionId"] ?: newSessionId().also { savedState["sessionId"] = it }
+    private fun newSessionId() = (java.util.UUID.randomUUID().mostSignificantBits and Long.MAX_VALUE).coerceAtLeast(1)
     private var timer = WorkoutTimer(savedState["accumulated"] ?: 0L, savedState["runningSince"] ?: -1L)
     private var ending = savedState["ending"] ?: false
     private var resumeAfterDismiss = savedState["resumeAfterDismiss"] ?: false
@@ -40,6 +42,8 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         mutableState.value = WorkoutState(timer.elapsedMs(SystemClock.elapsedRealtime()) / 1000, timer.running, ending)
     }
     fun start() {
+        sessionId = newSessionId()
+        savedState["sessionId"] = sessionId
         timer = WorkoutTimer(runningSinceMs = SystemClock.elapsedRealtime())
         ending = false
         resumeAfterDismiss = false
@@ -62,7 +66,7 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         resumeAfterDismiss = false
         publish()
     }
-    fun log(type: WorkoutType) = WorkoutLog(System.currentTimeMillis(), type, state.value.seconds, LocalDate.now())
+    fun log(type: WorkoutType) = WorkoutLog(sessionId, type, state.value.seconds, LocalDate.now())
     fun clear() {
         timer = WorkoutTimer()
         ending = false

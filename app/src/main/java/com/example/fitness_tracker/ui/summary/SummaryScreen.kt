@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.fitness_tracker.ui.summary.AccountAvatar
 import com.example.fitness_tracker.ui.theme.*
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -59,7 +58,7 @@ internal fun SummaryScreen(
     sessions: List<WorkoutLog>,
     open: (String) -> Unit,
     account: AccountSettings = AccountSettings(),
-    week: List<ActivityDay> = DemoWeek,
+    week: List<ActivityDay> = FitnessState(loading = false).week,
     earnedAwards: Int = 0,
 ) {
     val today = week.last()
@@ -80,12 +79,12 @@ internal fun SummaryScreen(
                 }
             }
         }
-        Text(if (week === DemoWeek) "Sample activity" else "Recorded activity", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+        Text("Recorded activity", color = TextMuted, style = MaterialTheme.typography.labelMedium)
         ActionButton("Log Activity", { open("log") }, icon = Glyph.Plus)
         ActivityCard(today, goals) { open("activity") }
         val grid = Category.entries.filter { it in visibleCards && it != Category.Trends }
         if (grid.isNotEmpty()) {
-            // Equal columns and repeated card anatomy make the four categories easy to scan.
+
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 grid.chunked(2).forEach { pair ->
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -220,7 +219,7 @@ private fun MetricChart(
     values: List<Float>,
     tint: Color,
     selected: Int? = null,
-    week: List<ActivityDay> = DemoWeek,
+    week: List<ActivityDay> = FitnessState(loading = false).week,
 ) {
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -241,7 +240,7 @@ private fun MetricChart(
 private fun LocalDate.weekdayLabel() = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
 
 @Composable
-internal fun CategoryDetails(category: Category, sessions: List<WorkoutLog>, week: List<ActivityDay> = DemoWeek, onSession: (WorkoutLog) -> Unit) {
+internal fun CategoryDetails(category: Category, sessions: List<WorkoutLog>, week: List<ActivityDay> = FitnessState(loading = false).week, onSession: (WorkoutLog) -> Unit) {
     ScreenColumn {
         PageTitle(category.label, "SUMMARY")
         when (category) {
