@@ -1,6 +1,8 @@
 package com.example.fitness_tracker.data
 
 import com.example.fitness_tracker.domain.*
+import kotlin.math.roundToInt
+import com.example.fitness_tracker.sensors.*
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,10 +86,29 @@ internal class FitnessRepository(private val store: FitnessStore) {
         if (state.value.savedSessions.any { it.id == log.id }) return
         val sessions = state.value.savedSessions + log
         val old = state.value.activity.firstOrNull { it.day.date == log.date }?.day ?: ActivityDay(log.date, 0, 0, 0, 0, 0.0)
-        val day = old.copy(exercise = Math.addExact(old.exercise, (log.seconds / 60).toInt()))
+        // Merge measured activity once, in the same transaction as the workout.
+        val day = old.copy(exercise = Math.addExact(old.exercise, (log.seconds / 60).toInt()),
+            steps = Math.addExact(old.steps, log.measurements?.steps ?: 0),
+            distance = old.distance + (log.measurements?.metres ?: 0.0) / 1000)
         store.transaction {
             store.saveSessions(sessions)
-            persistActivity(day)
+            // Compare all saved hour buckets so separate workouts can complete the same hour only once.
+            val added = log.measurements?.hours.orEmpty()
+            val dates = added.keys.map { it.toLocalDate() }.toSet() + log.date
+            val priorHours = state.value.savedSessions.effortByHour(dates)
+            for (date in dates.sorted()) {
+                val base = if (date == log.date) day else state.value.activity.firstOrNull { it.day.date == date }?.day
+                    ?: ActivityDay(date, 0, 0, 0, 0, 0.0)
+                val oldEnergy = priorHours.filterKeys { it.toLocalDate() == date }.values.sumOf { it.activeKcal }
+                val increments = added.filterKeys { it.toLocalDate() == date }
+                val newEnergy = oldEnergy + increments.values.sumOf { it.activeKcal }
+                val newHours = increments.count { (hour, effort) ->
+                    val previous = priorHours[hour]?.movingMs ?: 0L
+                    previous < STAND_THRESHOLD_MS && previous + effort.movingMs >= STAND_THRESHOLD_MS
+                }
+                persistActivity(base.copy(move = base.move + (newEnergy.roundToInt() - oldEnergy.roundToInt()),
+                    stand = (base.stand + newHours).coerceAtMost(24)))
+            }
         }
         reload()
     }
@@ -119,7 +140,7 @@ internal class FitnessRepository(private val store: FitnessStore) {
         val entry = ActivityEntry(day, if (pending) state.value.goals else prior?.goals ?: state.value.goals,
             prior?.newMoveGoal == true || (pending && day.move >= state.value.goals.move))
         if (pending && entry.newMoveGoal) store.setPendingMoveGoal(false)
-        val updated = (state.value.activity.filterNot { it.day.date == day.date } + entry).sortedBy { it.day.date }
+        val updated = (store.activity().filterNot { it.day.date == day.date } + entry).sortedBy { it.day.date }
         store.saveActivity(updated)
     }
 }

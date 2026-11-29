@@ -114,7 +114,8 @@ internal fun PrepareWorkout(type: WorkoutType, start: (Int) -> Unit) {
 
 @Composable
 internal fun ActiveWorkout(
-    type: WorkoutType, target: Int, state: WorkoutState,
+    type: WorkoutType, target: Int, state: WorkoutState, model: WorkoutViewModel,
+    weightKg: Double?, sessions: List<WorkoutLog>,
     togglePause: () -> Unit, end: () -> Unit, dismissEnd: () -> Unit,
     onSave: () -> Unit, onDiscard: () -> Unit,
 ) {
@@ -152,13 +153,22 @@ internal fun ActiveWorkout(
         }
         ActionButton(if (state.running) "Pause" else "Resume", togglePause, primary = true, icon = if (state.running) Glyph.Pause else Glyph.Play)
         ActionButton("End Workout", { end() }, icon = Glyph.Stop)
+        WorkoutSensorPanel(type, state.running, model, weightKg, sessions)
     }
 
     if (state.ending) {
         AlertDialog(
             onDismissRequest = dismissEnd,
             title = { Text("Workout Summary") },
-            text = { Text("${type.label} · ${formatTimer(seconds)}") },
+            text = {
+                Column {
+                    Text("${type.label} · ${formatTimer(seconds)}")
+                    if (model.measuring) {
+                        MeasurementText(type, model.measurements)
+                        Text("Save these workout totals encrypted on this device? Discard deletes the unsaved readings.")
+                    }
+                }
+            },
             confirmButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     if (seconds > 0) ActionButton("Save Session", onSave, primary = true, icon = Glyph.Check)
@@ -178,6 +188,8 @@ internal fun WorkoutSessionScreen(log: WorkoutLog) {
         Panel(Modifier.fillMaxWidth()) {
             Eyebrow("DURATION", FocusGreen)
             Text(formatTimer(log.seconds), style = MaterialTheme.typography.headlineLarge)
+            // Reuse the live labels when reviewing a saved workout.
+            log.measurements?.let { MeasurementText(log.type, it) }
         }
     }
 }

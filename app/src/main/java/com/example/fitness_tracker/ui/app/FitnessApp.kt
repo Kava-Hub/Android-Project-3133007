@@ -124,7 +124,13 @@ internal fun FitnessApp(
                         FitnessTab.Workout -> WorkoutScreen(sessions, ::open)
                         FitnessTab.Sharing -> SharingScreen(state.friends, ::open)
                     }
-                    route == "activity" -> ActivityDetails(state.week, goals, sessions = sessions, sample = false, goalsByDate = state.activity.associate { it.day.date to it.goals }, onSession = { open("session/${it.id}") })
+                    route == "activity" -> ActivityDetails(
+                        state.week,
+                        goals, sessions = sessions,
+                        sample = false,
+                        goalsByDate = state.activity.associate { it.day.date to it.goals },
+                        onSession = { open("session/${it.id}") }
+                    )
                     route == "category/Awards" -> AwardsScreen(state.awards) { open("log") }
                     route == "log" -> LogActivityScreen(state.activity) { model.saveActivity(it); back() }
                     route == "profile" -> ProfileScreen(state.account, ::open, model::eraseAll)
@@ -156,7 +162,11 @@ internal fun FitnessApp(
                     route.startsWith("active/") -> {
                         val parts = route.split('/')
                         ActiveWorkout(
-                            WorkoutType.valueOf(parts[1]), parts[2].toInt(), workoutState,
+                            WorkoutType.valueOf(parts[1]), parts[2].toInt(),
+                            workoutState,
+                            workoutModel,
+                            state.profile?.weightKg,
+                            sessions,
                             togglePause = workoutModel::togglePause,
                             end = workoutModel::end,
                             dismissEnd = workoutModel::dismissEnd,

@@ -31,6 +31,9 @@ import com.example.fitness_tracker.ui.components.*
 import com.example.fitness_tracker.ui.theme.*
 import java.time.format.TextStyle
 import java.util.Locale
+import com.example.fitness_tracker.sensors.effortByHour
+import com.example.fitness_tracker.sensors.STAND_THRESHOLD_MS
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: String = "Activity",
@@ -52,16 +55,59 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
                 verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 ActivityRings(day.progress(dayGoals), Modifier.fillMaxWidth().height(280.dp),
                     "Move ${day.move} of ${dayGoals.move}, Exercise ${day.exercise} of ${dayGoals.exercise}, Stand ${day.stand} of ${dayGoals.stand}", arrows = true)
-                Text(if (sample) "Sample activity · hourly breakdown" else "Recorded totals · hourly breakdown unavailable", color = TextMuted, fontSize = 12.sp)
+                Text(if (sample) "Sample activity · hourly breakdown" else "Recorded daily totals", color = TextMuted, fontSize = 12.sp)
                 AnimatedContent(day.date, label = "Selected day") { date ->
+                    val hours = remember(sessions, date) { sessions.effortByHour(setOf(date)) }
                     val chosen = week.first { it.date == date }
                     Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                        HourChart("Move", "${chosen.move}/${dayGoals.move} kcal", if (sample) hourlyDistribution(chosen.move, date.dayOfMonth) else List(24) { 0 }, MovePink, "TOTAL ${chosen.move} ACTIVE KCAL", available = sample)
-                        HourChart("Exercise", "${chosen.exercise}/${dayGoals.exercise} min", if (sample) hourlyDistribution(chosen.exercise, date.dayOfMonth + 2) else List(24) { 0 }, ExerciseGreen, "TOTAL ${chosen.exercise} MIN", available = sample)
-                        HourChart("Stand", "${chosen.stand}/${dayGoals.stand} hrs", if (sample) standHours(chosen) else List(24) { 0 }, StandCyan, "${chosen.stand} STAND HOURS", true, available = sample)
+                        if (hours.isNotEmpty())
+                            Text("Hourly Move and Stand bars show saved workout activity.", color = TextMuted)
+                        HourChart(
+                            "Move", "${chosen.move}/${dayGoals.move} kcal",
+                            if (sample)
+                                hourlyDistribution(chosen.move,
+                                date.dayOfMonth)
+                            else
+                                List(24) { hours[date.atTime(it, 0)]?.activeKcal?.roundToInt() ?: 0 },
+                            MovePink,
+                            "TOTAL ${chosen.move} ACTIVE KCAL",
+                            available = sample || hours.isNotEmpty()
+                        )
+                        HourChart(
+                            "Exercise",
+                            "${chosen.exercise}/${dayGoals.exercise} min",
+                            if (sample)
+                                hourlyDistribution(chosen.exercise, date.dayOfMonth + 2)
+                            else
+                                List(24) { 0 },
+                            ExerciseGreen,
+                            "TOTAL ${chosen.exercise} MIN",
+                            available = sample
+                        )
+                        HourChart(
+                            "Stand",
+                            "${chosen.stand}/${dayGoals.stand} hrs",
+                            if (sample)
+                                standHours(chosen)
+                            else
+                                List(24) { if ((hours[date.atTime(it, 0)]?.movingMs ?: 0) >= STAND_THRESHOLD_MS) 1 else 0 },
+                            StandCyan, "${chosen.stand} STAND HOURS",
+                            true, available = sample || hours.isNotEmpty()
+                        )
                         Row(Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) { Text("Steps", color = TextMuted); Text(chosen.steps.grouped(), fontSize = 30.sp) }
                             Column(Modifier.weight(1f)) { Text("Distance", color = TextMuted); Text(chosen.distance.kilometres(), fontSize = 30.sp) }
+                        }
+                        // calculate daily walking speed by combining measured walks
+                        val measured = sessions.filter { it.date == date && it.measurements != null }
+                        if (measured.isNotEmpty()) {
+                            Text("Estimated flights climbed · ${measured.sumOf { it.measurements!!.flights }}")
+                            val walks = measured.filter { it.type == WorkoutType.Walk }
+                            val walkingMs = walks.sumOf { it.measurements!!.observedMs }
+                            if (walkingMs > 0) {
+                                val kilometresPerHour = walks.sumOf { it.measurements!!.metres } * 3600 / walkingMs
+                                Text("Average walking speed · ${kilometresPerHour.kilometres()}/h")
+                            }
                         }
                         SectionTitle("Workouts", chosen.date.shortDate())
                         SessionHistory(sessions.filter { it.date == chosen.date }, onSession)
@@ -70,11 +116,21 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
                 }
             }
             Box(Modifier.fillMaxWidth().height(140.dp).clipToBounds()) {
-                Canvas(Modifier.matchParentSize().blur(18.dp)) { drawLayer(layer) }
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = shade), Color.Black.copy(alpha = shade), Color.Black.copy(alpha = 0.7f)))))
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Canvas(
+                    Modifier.matchParentSize().blur(18.dp)) { drawLayer(layer) }
+                Box(
+                    Modifier.matchParentSize()
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = shade),
+                        Color.Black.copy(alpha = shade),
+                        Color.Black.copy(alpha = 0.7f))))
+                )
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp))
+                {
                     Text(day.date.displayDate(), style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth())
+                    {
                         week.forEachIndexed { i, item ->
                             Column(Modifier.weight(1f).press(Role.Tab, i == selected) { selected = i }
                                 .semantics { contentDescription = item.date.displayDate() }.padding(vertical = 5.dp),

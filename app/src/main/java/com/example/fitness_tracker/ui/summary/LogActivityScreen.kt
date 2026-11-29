@@ -29,16 +29,22 @@ internal fun LogActivityScreen(records: List<com.example.fitness_tracker.domain.
     var error by remember { mutableStateOf(false) }
     ScreenColumn {
         PageTitle("Log Activity")
-        Text("Enter your daily totals. Saving replaces this date’s totals; saved workout minutes are already included. These entries count toward awards.", color = TextMuted)
+        Text("Enter your daily totals.", color = TextMuted)
         ActionButton(date, {
             val d = LocalDate.parse(date)
             DatePickerDialog(context, { _, y, m, day -> date = LocalDate.of(y,m+1,day).toString() },d.year,d.monthValue-1,d.dayOfMonth)
                 .apply { datePicker.maxDate = System.currentTimeMillis() }.show()
         })
-        for ((label, value, change) in listOf(Triple("Move (kcal)",move,{ v:String -> move=v }), Triple("Exercise (min)",exercise,{v:String -> exercise=v}), Triple("Stand (0–24 hours)",stand,{v:String -> stand=v}), Triple("Steps",steps,{v:String -> steps=v}), Triple(if (imperial) "Distance (mi)" else "Distance (km)",distance,{v:String -> distance=v}))) {
+        for ((label, value, change) in listOf(
+            Triple("Move (kcal)",move,{ v:String -> move=v }),
+            Triple("Exercise (min)",exercise,{v:String -> exercise=v}),
+            Triple("Stand (0–24 hours)",stand,{v:String -> stand=v}),
+            Triple("Steps",steps,{v:String -> steps=v}),
+            Triple(if (imperial) "Distance (mi)" else "Distance (km)",distance,{v:String -> distance=v})))
+        {
             OutlinedTextField(value, { if (it.length <= 9) change(it) }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         }
-        if (error) Text("Use non-negative numbers, at most 1,440 exercise minutes and 24 stand hours.", color = MaterialTheme.colorScheme.error)
+        if (error) Text("Error: only positive numbers, 1,440 exercise minutes and 24 stand hours max allowed.", color = MaterialTheme.colorScheme.error)
         ActionButton("Save Activity", {
             val m=move.toIntOrNull(); val e=exercise.toIntOrNull(); val s=stand.toIntOrNull(); val st=steps.toIntOrNull(); val d=distance.replace(',','.').toDoubleOrNull()
             if (m==null || m<0 || e==null || e !in 0..1440 || s==null || s !in 0..24 || st==null || st<0 || d==null || !d.isFinite() || d<0) error=true

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Fitness Tracker">
+  <trk><name>Run</name><trkseg>
+      <trkpt lat="53.3560000" lon="-6.3310000"><ele>30.00</ele><time>2026-01-01T00:00:00Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3307740"><ele>30.00</ele><time>2026-01-01T00:00:05Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3305480"><ele>30.00</ele><time>2026-01-01T00:00:10Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3303219"><ele>30.00</ele><time>2026-01-01T00:00:15Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3300959"><ele>30.00</ele><time>2026-01-01T00:00:20Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3298699"><ele>30.00</ele><time>2026-01-01T00:00:25Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3296439"><ele>30.00</ele><time>2026-01-01T00:00:30Z</time></trkpt>
+      <trkpt lat="53.3560000" lon="-6.3294179"><ele>30.00</ele><time>2026-01-01T00:00:35Z</time></trkpt>
+      <trkpt lat="53.3561349" lon="-6.3294179"><ele>30.00</ele><time>2026-01-01T00:00:40Z</time></trkpt>
+      <trkpt lat="53.3562698" lon="-6.3294179"><ele>30.00</ele><time>2026-01-01T00:00:45Z</time></trkpt>
+      <trkpt lat="53.3564047" lon="-6.3294179"><ele>30.00</ele><time>2026-01-01T00:00:50Z</time></trkpt>
+      <trkpt lat="53.3565396" lon="-6.3294179"><ele>30.00</ele><time>2026-01-01T00:00:55Z</time></trkpt>
+      <trkpt lat="53.3566745" lon="-6.3294179"><ele>30.00</ele><time>2026-01-01T00:01:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>

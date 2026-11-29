@@ -1,6 +1,9 @@
 package com.example.fitness_tracker.ui.workout
 
 import android.os.SystemClock
+import android.content.Context
+import androidx.compose.runtime.*
+import com.example.fitness_tracker.sensors.*
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,6 +28,59 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
     private val mutableState = MutableStateFlow(WorkoutState())
     val state = mutableState.asStateFlow()
 
+    // Keep unsaved reads and consent in memory through each workout.
+    var measuring by mutableStateOf(false)
+        private set
+    var locationAllowed by mutableStateOf(false)
+        private set
+    var reviewLocation by mutableStateOf(false)
+    var sensorStatus by mutableStateOf("")
+        private set
+    var locationStatus by mutableStateOf("")
+    var measurements by mutableStateOf(WorkoutMeasurements())
+        private set
+    private var tracker: WorkoutSensors? = null
+
+    fun enableMeasurements() { measuring = true }
+
+    fun attach(context: Context, type: WorkoutType, weightKg: Double?) {
+        if (!measuring || !timer.running || tracker != null) return
+        tracker = WorkoutSensors(context, type, MotionFilter(type, measurements, weightKg = weightKg ?: 70.0)).also {
+            sensorStatus = it.start()
+            if (locationAllowed) locationStatus = it.enableLocation()
+        }
+    }
+
+    fun setLocation(enabled: Boolean) {
+        locationAllowed = enabled
+        if (enabled) locationStatus = tracker?.enableLocation() ?: "Location enabled for this workout"
+        else {
+            tracker?.disableLocation()
+            locationStatus = "Location off"
+        }
+    }
+
+    fun detach() {
+        // freeze totals before releasing the sensors and the last location fix.
+        tracker?.let {
+            it.stop()
+            measurements = it.filter.totals
+        }
+        tracker = null
+    }
+
+    private fun resetMeasurements() {
+        detach()
+        measuring = false
+        locationAllowed = false
+        reviewLocation = false
+        measurements = WorkoutMeasurements()
+        sensorStatus = ""
+        locationStatus = ""
+    }
+
+    override fun onCleared() { detach() }
+
     init {
         publish()
         viewModelScope.launch {
@@ -35,6 +91,11 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         }
     }
     private fun publish() {
+        // publish live estimates with the timer
+        tracker?.filter?.let {
+            it.tick(SystemClock.elapsedRealtime())
+            measurements = it.totals
+        }
         savedState["accumulated"] = timer.accumulatedMs
         savedState["runningSince"] = timer.runningSinceMs
         savedState["ending"] = ending
@@ -42,6 +103,7 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         mutableState.value = WorkoutState(timer.elapsedMs(SystemClock.elapsedRealtime()) / 1000, timer.running, ending)
     }
     fun start() {
+        resetMeasurements()
         sessionId = newSessionId()
         savedState["sessionId"] = sessionId
         timer = WorkoutTimer(runningSinceMs = SystemClock.elapsedRealtime())
@@ -50,11 +112,13 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         publish()
     }
     fun togglePause() {
+        if (timer.running) detach()
         val now = SystemClock.elapsedRealtime()
         timer = if (timer.running) timer.pause(now) else timer.resume(now)
         publish()
     }
     fun end() {
+        detach()
         resumeAfterDismiss = timer.running
         timer = timer.pause(SystemClock.elapsedRealtime())
         ending = true
@@ -66,8 +130,9 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         resumeAfterDismiss = false
         publish()
     }
-    fun log(type: WorkoutType) = WorkoutLog(sessionId, type, state.value.seconds, LocalDate.now())
+    fun log(type: WorkoutType) = WorkoutLog(sessionId, type, state.value.seconds, LocalDate.now(), measurements.takeIf { measuring })
     fun clear() {
+        resetMeasurements()
         timer = WorkoutTimer()
         ending = false
         resumeAfterDismiss = false

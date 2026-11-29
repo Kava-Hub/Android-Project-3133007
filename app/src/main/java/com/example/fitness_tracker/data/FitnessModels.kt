@@ -38,6 +38,7 @@ internal data class WorkoutLog(
     val type: WorkoutType,
     val seconds: Long,
     val date: LocalDate,
+    val measurements: com.example.fitness_tracker.sensors.WorkoutMeasurements? = null,
 )
 
 internal data class Friend(

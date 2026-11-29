@@ -1,6 +1,8 @@
 package com.example.fitness_tracker.data
 
 import com.example.fitness_tracker.domain.ActivityEntry
+import com.example.fitness_tracker.sensors.HourEffort
+import java.time.LocalDateTime
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,7 +33,14 @@ internal class FitnessStore(private val context: Context) {
             val f = array.getJSONObject(i); val week = f.getJSONArray("week")
             Friend(f.getString("name"), f.getString("initials"), f.getInt("palette"), List(week.length()) { j ->
                 val d = week.getJSONObject(j)
-                ActivityDay(LocalDate.parse(d.getString("date")), d.getInt("move"), d.getInt("exercise"), d.getInt("stand"), d.getInt("steps"), d.getDouble("distance"))
+                ActivityDay(
+                    LocalDate.parse(d.getString("date")),
+                    d.getInt("move"),
+                    d.getInt("exercise"),
+                    d.getInt("stand"),
+                    d.getInt("steps"),
+                    d.getDouble("distance")
+                )
             }, f.getString("headline"), f.getString("highlight"))
         }
     }
@@ -41,8 +50,26 @@ internal class FitnessStore(private val context: Context) {
         val array = JSONArray()
         friends.forEach { f ->
             val week = JSONArray()
-            f.week.forEach { d -> week.put(JSONObject().put("date", d.date.toString()).put("move", d.move).put("exercise", d.exercise).put("stand", d.stand).put("steps", d.steps).put("distance", d.distance)) }
-            array.put(JSONObject().put("name", f.name).put("initials", f.initials).put("palette", f.palette).put("week", week).put("headline", f.headline).put("highlight", f.highlight))
+            f.week.forEach {
+                d -> week.put(
+                JSONObject()
+                    .put("date", d.date.toString())
+                    .put("move", d.move)
+                    .put("exercise", d.exercise)
+                    .put("stand", d.stand)
+                    .put("steps", d.steps)
+                    .put("distance", d.distance)
+                )
+            }
+            array.put(
+                JSONObject()
+                    .put("name", f.name)
+                    .put("initials", f.initials)
+                    .put("palette", f.palette)
+                    .put("week", week)
+                    .put("headline", f.headline)
+                    .put("highlight", f.highlight)
+            )
         }
         prefs.edit().putString("friends", array.toString()).apply()
     }
@@ -81,6 +108,17 @@ internal class FitnessStore(private val context: Context) {
             WorkoutLog(
                 item.getLong("id"), WorkoutType.valueOf(item.getString("type")),
                 item.getLong("seconds"), LocalDate.parse(item.getString("date")),
+                // Older sessions contain duration only.
+                item.optJSONObject("measurements")?.let { m ->
+                    com.example.fitness_tracker.sensors.WorkoutMeasurements(m.getInt("steps"), m.getDouble("metres"),
+                        m.getInt("flights"), m.getLong("observedMs"), m.getLong("movingMs"),
+                        hours = m.optJSONArray("hours")?.let { array ->
+                            (0 until array.length()).associate { i ->
+                                val hour = array.getJSONObject(i)
+                                LocalDateTime.parse(hour.getString("hour")) to HourEffort(hour.getLong("ms"), hour.getDouble("kcal"))
+                            }
+                        }.orEmpty(), tracksEffort = m.has("hours"))
+                },
             )
         }
     }
@@ -89,7 +127,18 @@ internal class FitnessStore(private val context: Context) {
         val array = JSONArray()
         sessions.forEach { session ->
             array.put(JSONObject().put("id", session.id).put("type", session.type.name)
-                .put("seconds", session.seconds).put("date", session.date.toString()))
+                .put("seconds", session.seconds).put("date", session.date.toString()).apply {
+                    // Write only consented totals inside the existing encrypted session record.
+                    session.measurements?.let { m -> put("measurements", JSONObject()
+                        .put("steps", m.steps).put("metres", m.metres).put("flights", m.flights)
+                        .put("observedMs", m.observedMs).put("movingMs", m.movingMs).apply {
+                            if (m.tracksEffort) put("hours", JSONArray().apply {
+                                // Store hourly aggregates only. Older sessions keep their original fields.
+                                for ((hour, effort) in m.hours) put(JSONObject().put("hour", hour.toString())
+                                    .put("ms", effort.movingMs).put("kcal", effort.activeKcal))
+                            })
+                        }) }
+                })
         }
         prefs.edit().putString("sessions", array.toString()).apply()
     }
@@ -128,15 +177,24 @@ internal class FitnessStore(private val context: Context) {
         val array = JSONArray(prefs.getString("activity", "[]"))
         List(array.length()) { i ->
             val v = array.getJSONObject(i)
-            ActivityEntry(ActivityDay(LocalDate.parse(v.getString("date")), v.getInt("move"), v.getInt("exercise"), v.getInt("stand"), v.getInt("steps"), v.getDouble("distance")),
+            ActivityEntry(
+                ActivityDay(LocalDate.parse(v.getString("date")),
+                    v.getInt("move"),
+                    v.getInt("exercise"),
+                    v.getInt("stand"),
+                    v.getInt("steps"),
+                    v.getDouble("distance")
+                ),
                 Goals(v.getInt("moveGoal"), v.getInt("exerciseGoal"), v.getInt("standGoal")), v.optBoolean("newGoal"))
         }
     }
     fun saveActivity(entries: List<ActivityEntry>) {
         val array = JSONArray()
-        entries.forEach { e -> array.put(JSONObject().put("date", e.day.date.toString()).put("move", e.day.move)
+        entries.forEach {
+            e -> array.put(JSONObject().put("date", e.day.date.toString()).put("move", e.day.move)
             .put("exercise", e.day.exercise).put("stand", e.day.stand).put("steps", e.day.steps).put("distance", e.day.distance)
-            .put("moveGoal", e.goals.move).put("exerciseGoal", e.goals.exercise).put("standGoal", e.goals.stand).put("newGoal", e.newMoveGoal)) }
+            .put("moveGoal", e.goals.move).put("exerciseGoal", e.goals.exercise).put("standGoal", e.goals.stand).put("newGoal", e.newMoveGoal))
+        }
         prefs.edit().putString("activity", array.toString()).apply()
     }
     fun pendingMoveGoal() = prefs.getBoolean("pending_move_goal", false)
