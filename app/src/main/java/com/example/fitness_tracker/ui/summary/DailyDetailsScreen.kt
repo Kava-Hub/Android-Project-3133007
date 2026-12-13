@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
 // Show the selected day's rings, hourly activity and sessions from the supplied week.
 @Composable
 internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: String = "Activity",
-    highlight: String? = null, sample: Boolean = false, goalsByDate: Map<java.time.LocalDate, Goals> = emptyMap(), sessions: List<WorkoutLog> = emptyList(), onSession: (WorkoutLog) -> Unit = {}) {
+    highlight: String? = null, goalsByDate: Map<java.time.LocalDate, Goals> = emptyMap(), sessions: List<WorkoutLog> = emptyList(), onSession: (WorkoutLog) -> Unit = {}) {
     if (week.isEmpty()) { ScreenColumn { PageTitle(title); Text("No activity recorded yet") }; return }
     var selected by rememberSaveable { mutableIntStateOf(week.indexOfFirst { it.date == java.time.LocalDate.now() }.takeIf { it >= 0 } ?: week.lastIndex) }
     val day = week[selected.coerceIn(week.indices)]
@@ -56,7 +56,7 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
                 verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 ActivityRings(day.progress(dayGoals), Modifier.fillMaxWidth().height(280.dp),
                     "Move ${day.move} of ${dayGoals.move}, Exercise ${day.exercise} of ${dayGoals.exercise}, Stand ${day.stand} of ${dayGoals.stand}", arrows = true)
-                Text(if (sample) "Sample activity: hourly breakdown" else "Recorded daily totals", color = TextMuted, fontSize = 12.sp)
+                Text("Recorded daily totals", color = TextMuted, fontSize = 12.sp)
                 AnimatedContent(day.date, label = "Selected day") { date ->
                     val hours = remember(sessions, date) { sessions.effortByHour(setOf(date)) }
                     val chosen = week.first { it.date == date }
@@ -65,35 +65,25 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
                             Text("Hourly Move and Stand bars show saved workout activity.", color = TextMuted)
                         HourChart(
                             "Move", "${chosen.move}/${dayGoals.move} kcal",
-                            if (sample)
-                                hourlyDistribution(chosen.move,
-                                date.dayOfMonth)
-                            else
-                                List(24) { hours[date.atTime(it, 0)]?.activeKcal?.roundToInt() ?: 0 },
+                            List(24) { hours[date.atTime(it, 0)]?.activeKcal?.roundToInt() ?: 0 },
                             MovePink,
                             "TOTAL ${chosen.move} ACTIVE KCAL",
-                            available = sample || hours.isNotEmpty()
+                            available = hours.isNotEmpty()
                         )
                         HourChart(
                             "Exercise",
                             "${chosen.exercise}/${dayGoals.exercise} min",
-                            if (sample)
-                                hourlyDistribution(chosen.exercise, date.dayOfMonth + 2)
-                            else
-                                List(24) { 0 },
+                            emptyList(),
                             ExerciseGreen,
                             "TOTAL ${chosen.exercise} MIN",
-                            available = sample
+                            available = false
                         )
                         HourChart(
                             "Stand",
                             "${chosen.stand}/${dayGoals.stand} hrs",
-                            if (sample)
-                                standHours(chosen)
-                            else
-                                List(24) { if ((hours[date.atTime(it, 0)]?.movingMs ?: 0) >= STAND_THRESHOLD_MS) 1 else 0 },
+                            List(24) { if ((hours[date.atTime(it, 0)]?.movingMs ?: 0) >= STAND_THRESHOLD_MS) 1 else 0 },
                             StandCyan, "${chosen.stand} STAND HOURS",
-                            true, available = sample || hours.isNotEmpty()
+                            true, available = hours.isNotEmpty()
                         )
                         Row(Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) { Text("Steps", color = TextMuted); Text(chosen.steps.grouped(), fontSize = 30.sp) }

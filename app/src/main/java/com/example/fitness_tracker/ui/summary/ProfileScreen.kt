@@ -88,19 +88,13 @@ internal fun ProfileScreen(account: AccountSettings, open: (String) -> Unit, era
                 FitnessIcon(Glyph.Chevron, TextMuted)
             }
         }
-        Panel(Modifier.fillMaxWidth(), onClick = { open("notifications") }) { AccountRow("Notifications") }
+        Panel(Modifier.fillMaxWidth(), onClick = { open("notifications") }) { NavigationRow("Notifications") }
         Panel(Modifier.fillMaxWidth()) {
             listOf("Health Details" to "health", "Change Goals" to "goals", "Units of Measure" to "units").forEachIndexed { i, (label, route) ->
                 if (i > 0) HorizontalDivider(color = RaisedGrey)
-                Box(Modifier.fillMaxWidth().press { open(route) }.padding(vertical = 12.dp)) { AccountRow(label) }
+                Box(Modifier.fillMaxWidth().press { open(route) }.padding(vertical = 12.dp)) { NavigationRow(label) }
             }
         }
-    }
-}
-@Composable private fun AccountRow(label: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        FitnessIcon(Glyph.Chevron, TextMuted, 18.dp)
     }
 }
 
@@ -295,14 +289,9 @@ internal fun GoalScreen(goals: Goals, save: (Goals) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         Text(label, color = tint, style = MaterialTheme.typography.headlineSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            for (direction in listOf(-1, 0, 1)) {
-                if (direction == 0) AnimatedContent(value, label = "Goal change") { Text(it.toString(), fontSize = 42.sp) }
-                else Box(Modifier.size(52.dp).clip(CircleShape).background(tint)
-                    .semantics { contentDescription = "${if (direction < 0) "Decrease" else "Increase"} $label goal" }
-                    .press { change((value + direction * step).coerceIn(min, max)) }, contentAlignment = Alignment.Center) {
-                    Text(if (direction < 0) "−" else "+", color = ScreenBlack, fontSize = 30.sp)
-                }
-            }
+            GoalAdjustButton("−", "Decrease $label goal", value > min, tint) { change((value - step).coerceAtLeast(min)) }
+            AnimatedContent(value, label = "Goal change") { Text(it.toString(), fontSize = 42.sp) }
+            GoalAdjustButton("+", "Increase $label goal", value < max, tint) { change((value + step).coerceAtMost(max)) }
         }
         Text(unit, color = TextMuted)
     }

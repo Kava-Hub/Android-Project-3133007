@@ -104,12 +104,19 @@ internal class EncryptedDatabase private constructor(private val context: Contex
         rows.forEachIndexed { position, text ->
             val label = "$name:$position"
             val previous = existing[position]?.let { cipher.decrypt(it, label).toString(Charsets.UTF_8) }
-            if (previous != text) db.insertWithOnConflict("records", null, ContentValues().apply {
-                put("category", name); put("position", position)
-                put("payload", cipher.encrypt(text.toByteArray(Charsets.UTF_8), label))
-            }, SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) { "Record write failed" } }
+            if (previous != text) writeRecord(name, position, text, replace = true)
         }
         db.delete("records", "category=? AND position>=?", arrayOf(name, rows.size.toString()))
+    }
+
+    @Synchronized fun writeRecord(name: String, position: Int, text: String, replace: Boolean) {
+        val values = ContentValues().apply {
+            put("category", name)
+            put("position", position)
+            put("payload", cipher.encrypt(text.toByteArray(Charsets.UTF_8), "$name:$position"))
+        }
+        val conflict = if (replace) SQLiteDatabase.CONFLICT_REPLACE else SQLiteDatabase.CONFLICT_ABORT
+        check(writableDatabase.insertWithOnConflict("records", null, values, conflict) != -1L)
     }
 
     fun edit() = Editor()

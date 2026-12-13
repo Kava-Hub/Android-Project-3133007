@@ -3,6 +3,8 @@ package com.example.fitness_tracker.data
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.fitness_tracker.AthlimaApplication
+import com.example.fitness_tracker.sensors.HourEffort
+import com.example.fitness_tracker.sensors.WorkoutMeasurements
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
@@ -110,6 +112,65 @@ class EncryptedStorageTest {
             assertNull(repo.state.value.profile)
         } finally { repo.close() }
     }
+    @Test fun appendPreservesLongHistoryAndUpdatesExistingDay() = runBlocking {
+        val store = FitnessStore(context)
+        store.initialize()
+        val today = LocalDate.now()
+        val history = (1L..500L).map { WorkoutLog(it, WorkoutType.Walk, 60, today) }
+        store.saveSessions(history)
+        val repo = FitnessRepository(store)
+        try {
+            withTimeout(60_000) { repo.awaitIdle() }
+            repo.saveActivity(ActivityDay(today, 10, 7, 1, 200, 0.1))
+            withTimeout(60_000) { repo.awaitIdle() }
+            val elapsed = List(3) { index ->
+                val start = android.os.SystemClock.elapsedRealtime()
+                repo.saveSession(WorkoutLog(501L + index, WorkoutType.Run, 60, today))
+                withTimeout(60_000) { repo.awaitIdle() }
+                android.os.SystemClock.elapsedRealtime() - start
+            }
+            android.util.Log.i("WorkoutSaveTiming", "500 existing sessions, save times (ms) = $elapsed")
+            assertNull(repo.state.value.storageError)
+            assertEquals(history, store.sessions().take(history.size))
+            assertEquals(repo.state.value.savedSessions, store.sessions())
+            assertEquals(503, store.sessions().size)
+            assertEquals(10, store.activity().single().day.exercise)
+            assertEquals(store.activity(), repo.state.value.activity)
+        } finally { repo.close() }
+    }
+
+    @Test fun crossMidnightSaveBackfillsHistoryAndFailedSaveRollsBack() = runBlocking {
+        val store = FitnessStore(context)
+        val repo = FitnessRepository(store)
+        try {
+            val today = LocalDate.now()
+            val yesterday = today.minusDays(1)
+            repo.saveActivity(ActivityDay(today, 5, 0, 0, 0, 0.0))
+            val effort = HourEffort(90_000, 2.0)
+            val measurements = WorkoutMeasurements(
+                hours = mapOf(yesterday.atTime(23, 0) to effort, today.atStartOfDay() to effort),
+                tracksEffort = true,
+            )
+            val log = WorkoutLog(1, WorkoutType.Walk, 180, today, measurements)
+            repo.saveSession(log)
+            withTimeout(10_000) { repo.awaitIdle() }
+            val days = store.activity().map { it.day }
+            assertEquals(listOf(yesterday, today), days.map { it.date })
+            assertEquals(listOf(2, 7), days.map { it.move })
+            assertEquals(listOf(1, 1), days.map { it.stand })
+            assertEquals(listOf(0, 3), days.map { it.exercise })
+            val before = repo.state.value
+            val invalidHours = measurements.hours + (today.plusDays(1).atStartOfDay() to effort)
+            repo.saveSession(log.copy(id = 2, measurements = measurements.copy(hours = invalidHours)))
+            withTimeout(10_000) { repo.awaitIdle() }
+            assertNotNull(repo.state.value.storageError)
+            assertEquals(before.savedSessions, repo.state.value.savedSessions)
+            assertEquals(before.activity, repo.state.value.activity)
+            assertEquals(before.savedSessions, store.sessions())
+            assertEquals(before.activity, store.activity())
+        } finally { repo.close() }
+    }
+
     @Test fun friendsRoundTripUpdateAndDelete() {
         val store = FitnessStore(context); store.initialize()
         val friend = Friend("Friend", "F", 0, listOf(ActivityDay(LocalDate.now(), 50, 5, 1, 500, 0.3)), "Walk", "Shared deliberately")

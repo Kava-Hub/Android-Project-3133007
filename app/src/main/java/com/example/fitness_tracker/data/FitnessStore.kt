@@ -129,23 +129,27 @@ internal class FitnessStore(private val context: Context) {
         }
     }
 
+    private fun sessionJson(session: WorkoutLog): JSONObject =
+        JSONObject().put("id", session.id).put("type", session.type.name)
+            .put("seconds", session.seconds).put("date", session.date.toString()).apply {
+                session.city?.let { put("city", it) }
+                session.measurements?.let { m -> put("measurements", JSONObject()
+                    .put("steps", m.steps).put("metres", m.metres).put("flights", m.flights)
+                    .put("observedMs", m.observedMs).put("movingMs", m.movingMs).apply {
+                        if (m.tracksEffort) put("hours", JSONArray().apply {
+                            // Store hourly aggregates only. Older sessions keep their original fields.
+                            for ((hour, effort) in m.hours) put(JSONObject().put("hour", hour.toString())
+                                .put("ms", effort.movingMs).put("kcal", effort.activeKcal))
+                        })
+                    }) }
+            }
+
+    fun appendSession(position: Int, session: WorkoutLog) =
+        prefs.writeRecord("sessions", position, sessionJson(session).toString(), replace = false)
+
     fun saveSessions(sessions: List<WorkoutLog>) {
         val array = JSONArray()
-        sessions.forEach { session ->
-            array.put(JSONObject().put("id", session.id).put("type", session.type.name)
-                .put("seconds", session.seconds).put("date", session.date.toString()).apply {
-                    session.city?.let { put("city", it) }
-                    session.measurements?.let { m -> put("measurements", JSONObject()
-                        .put("steps", m.steps).put("metres", m.metres).put("flights", m.flights)
-                        .put("observedMs", m.observedMs).put("movingMs", m.movingMs).apply {
-                            if (m.tracksEffort) put("hours", JSONArray().apply {
-                                // Store hourly aggregates only. Older sessions keep their original fields.
-                                for ((hour, effort) in m.hours) put(JSONObject().put("hour", hour.toString())
-                                    .put("ms", effort.movingMs).put("kcal", effort.activeKcal))
-                            })
-                        }) }
-                })
-        }
+        sessions.forEach { array.put(sessionJson(it)) }
         prefs.edit().putString("sessions", array.toString()).apply()
     }
 
@@ -195,13 +199,17 @@ internal class FitnessStore(private val context: Context) {
                 Goals(v.getInt("moveGoal"), v.getInt("exerciseGoal"), v.getInt("standGoal")), v.optBoolean("newGoal"))
         }
     }
+    private fun activityJson(e: ActivityEntry): JSONObject =
+        JSONObject().put("date", e.day.date.toString()).put("move", e.day.move)
+            .put("exercise", e.day.exercise).put("stand", e.day.stand).put("steps", e.day.steps).put("distance", e.day.distance)
+            .put("moveGoal", e.goals.move).put("exerciseGoal", e.goals.exercise).put("standGoal", e.goals.stand).put("newGoal", e.newMoveGoal)
+
+    fun writeActivity(position: Int, entry: ActivityEntry, replace: Boolean) =
+        prefs.writeRecord("activity", position, activityJson(entry).toString(), replace)
+
     fun saveActivity(entries: List<ActivityEntry>) {
         val array = JSONArray()
-        entries.forEach {
-            e -> array.put(JSONObject().put("date", e.day.date.toString()).put("move", e.day.move)
-            .put("exercise", e.day.exercise).put("stand", e.day.stand).put("steps", e.day.steps).put("distance", e.day.distance)
-            .put("moveGoal", e.goals.move).put("exerciseGoal", e.goals.exercise).put("standGoal", e.goals.stand).put("newGoal", e.newMoveGoal))
-        }
+        entries.forEach { array.put(activityJson(it)) }
         prefs.edit().putString("activity", array.toString()).apply()
     }
     fun pendingMoveGoal() = prefs.getBoolean("pending_move_goal", false)

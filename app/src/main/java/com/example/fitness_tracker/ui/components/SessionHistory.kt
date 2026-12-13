@@ -19,26 +19,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.fitness_tracker.ui.theme.*
 
-// List saved workouts and open their details when a selection callback is supplied.
+// Compact lists embedded in the workout overview and daily details.
 @Composable
-internal fun SessionHistory(sessions: List<WorkoutLog>, onSelect: ((WorkoutLog) -> Unit)? = null) {
+internal fun SessionHistory(sessions: List<WorkoutLog>, onSelect: (WorkoutLog) -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         if (sessions.isEmpty()) Text("No sessions yet", color = TextMuted)
         sessions.forEachIndexed { index, session ->
             if (index > 0) HorizontalDivider(color = RaisedGrey)
-            val modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            Row(
-                (if (onSelect != null) modifier.press { onSelect(session) } else modifier).padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                IconDisc(session.type.icon)
-                Column(Modifier.weight(1f)) {
-                    Text(session.type.label, style = MaterialTheme.typography.titleMedium)
-                    Text(session.date.shortDate(), color = TextMuted)
-                }
-                Text(formatTimer(session.seconds), color = FocusGreen, style = MaterialTheme.typography.labelMedium)
-                if (onSelect != null) FitnessIcon(Glyph.Chevron, TextMuted, 14.dp)
-            }
+            SessionRow(session, onSelect)
         }
+    }
+}
+
+@Composable
+internal fun SessionRow(session: WorkoutLog, onSelect: (WorkoutLog) -> Unit) {
+    val modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+    Row(
+        modifier.press { onSelect(session) }.padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        IconDisc(session.type.icon)
+        Column(Modifier.weight(1f)) {
+            Text(session.type.label, style = MaterialTheme.typography.titleMedium)
+            Text(session.date.shortDate(), color = TextMuted)
+        }
+        Text(formatTimer(session.seconds), color = FocusGreen, style = MaterialTheme.typography.labelMedium)
+        FitnessIcon(Glyph.Chevron, TextMuted, 14.dp)
     }
 }

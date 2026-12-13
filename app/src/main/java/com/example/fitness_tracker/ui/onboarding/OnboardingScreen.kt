@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +44,7 @@ import com.example.fitness_tracker.domain.MoveGoalRules
 import com.example.fitness_tracker.domain.ProfileDraft
 import com.example.fitness_tracker.ui.components.ActivityRings
 import com.example.fitness_tracker.ui.components.FitnessIcon
+import com.example.fitness_tracker.ui.components.GoalAdjustButton
 import com.example.fitness_tracker.ui.components.Glyph
 import com.example.fitness_tracker.ui.theme.*
 import java.time.LocalDate
@@ -258,15 +258,6 @@ private fun MoveGoalContent(goal: Int, select: (Int) -> Unit, adjust: (Int) -> U
         GoalAdjustButton("+", "Increase Move goal by 10 kilocalories", goal < MoveGoalRules.MAX) { adjust(1) }
     }
     Text("KCAL / DAY", Modifier.padding(top = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-private fun GoalAdjustButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick, enabled = enabled, modifier = Modifier.size(52.dp).semantics { contentDescription = description },
-        shape = CircleShape, contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = MovePink, contentColor = ScreenBlack)) {
-        Text(symbol, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-    }
 }
 
 @Composable

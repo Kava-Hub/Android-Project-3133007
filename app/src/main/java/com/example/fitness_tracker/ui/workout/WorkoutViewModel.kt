@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.fitness_tracker.data.WorkoutLog
 import com.example.fitness_tracker.data.WorkoutType
 import com.example.fitness_tracker.domain.WorkoutTimer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,25 +90,30 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
 
     override fun onCleared() { detach() }
 
-    init {
-        publish()
-        viewModelScope.launch {
-            while (true) {
-                if (timer.running) publish()
-                delay(250)
-            }
-        }
-    }
-    private fun publish() {
-        // publish live estimates with the timer
-        tracker?.filter?.let {
-            it.tick(SystemClock.elapsedRealtime())
-            measurements = it.totals
-        }
+    private var ticker: Job? = null
+
+    init { updateTimer() }
+
+    private fun updateTimer() {
         savedState["accumulated"] = timer.accumulatedMs
         savedState["runningSince"] = timer.runningSinceMs
         savedState["ending"] = ending
         savedState["resumeAfterDismiss"] = resumeAfterDismiss
+        publish()
+        ticker?.cancel()
+        ticker = if (timer.running) viewModelScope.launch {
+            while (true) {
+                delay(250)
+                publish()
+            }
+        } else null
+    }
+
+    private fun publish() {
+        tracker?.filter?.let {
+            it.tick(SystemClock.elapsedRealtime())
+            measurements = it.totals
+        }
         mutableState.value = WorkoutState(timer.elapsedMs(SystemClock.elapsedRealtime()) / 1000, timer.running, ending)
     }
     fun start() {
@@ -117,27 +123,27 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         timer = WorkoutTimer(runningSinceMs = SystemClock.elapsedRealtime())
         ending = false
         resumeAfterDismiss = false
-        publish()
+        updateTimer()
     }
     fun togglePause() {
         if (timer.running) detach()
         val now = SystemClock.elapsedRealtime()
         timer = if (timer.running) timer.pause(now) else timer.resume(now)
-        publish()
+        updateTimer()
     }
     fun end() {
         detach()
         resumeAfterDismiss = timer.running
         timer = timer.pause(SystemClock.elapsedRealtime())
         ending = true
-        publish()
+        updateTimer()
     }
     // Resume after cancelling the end dialog only if the timer was running when it opened.
     fun dismissEnd() {
         ending = false
         if (resumeAfterDismiss) timer = timer.resume(SystemClock.elapsedRealtime())
         resumeAfterDismiss = false
-        publish()
+        updateTimer()
     }
     // Include optional measurements and the city according to the choices made for this session.
     fun log(type: WorkoutType) = WorkoutLog(sessionId, type, state.value.seconds, LocalDate.now(), measurements.takeIf { measuring }, city.takeIf { locationAllowed })
@@ -146,6 +152,6 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         timer = WorkoutTimer()
         ending = false
         resumeAfterDismiss = false
-        publish()
+        updateTimer()
     }
 }

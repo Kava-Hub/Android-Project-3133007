@@ -10,6 +10,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -244,18 +250,33 @@ private fun LocalDate.weekdayLabel() = dayOfWeek.getDisplayName(TextStyle.SHORT,
 // Choose the chart or session list for the category the user opened.
 @Composable
 internal fun CategoryDetails(category: Category, sessions: List<WorkoutLog>, week: List<ActivityDay> = FitnessState(loading = false).week, onSession: (WorkoutLog) -> Unit) {
-    ScreenColumn {
-        PageTitle(category.label, "SUMMARY")
-        when (category) {
-            Category.Steps -> MetricChart("Today", week.last().steps.grouped(), week.map { it.steps.toFloat() }, StepViolet, 6, week)
-            Category.Distance -> MetricChart("Today", week.last().distance.kilometres(), week.map { it.distance.toFloat() }, DistanceBlue, 6, week)
-            Category.Sessions -> SessionHistory(sessions, onSession)
-            Category.Awards -> Text("Open Close Your Rings from Summary.")
-            Category.Trends -> {
-                SectionTitle("Weekly averages")
-                MetricChart("Move", "${week.map { it.move }.average().toInt()} kcal", week.map { it.move.toFloat() }, MovePink, week = week)
-                MetricChart("Exercise", "${week.map { it.exercise }.average().toInt()} min", week.map { it.exercise.toFloat() }, ExerciseGreen, week = week)
-                MetricChart("Steps", week.map { it.steps }.average().toInt().grouped(), week.map { it.steps.toFloat() }, StepViolet, week = week)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 26.dp),
+        ) {
+            item { Column(Modifier.padding(bottom = 20.dp)) { PageTitle(category.label, "SUMMARY") } }
+            when (category) {
+                Category.Steps -> item { MetricChart("Today", week.last().steps.grouped(), week.map { it.steps.toFloat() }, StepViolet, 6, week) }
+                Category.Distance -> item { MetricChart("Today", week.last().distance.kilometres(), week.map { it.distance.toFloat() }, DistanceBlue, 6, week) }
+                Category.Sessions -> {
+                    if (sessions.isEmpty()) item { Panel(Modifier.fillMaxWidth()) { Text("No sessions yet", color = TextMuted) } }
+                    itemsIndexed(sessions, key = { _, session -> session.id }) { index, session ->
+                        Column(Modifier.fillMaxWidth().background(CardGrey).padding(horizontal = 16.dp)) {
+                            if (index > 0) HorizontalDivider(color = RaisedGrey)
+                            SessionRow(session, onSession)
+                        }
+                    }
+                }
+                Category.Awards -> item { Text("Open Close Your Rings from Summary.") }
+                Category.Trends -> item {
+                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        SectionTitle("Weekly averages")
+                        MetricChart("Move", "${week.map { it.move }.average().toInt()} kcal", week.map { it.move.toFloat() }, MovePink, week = week)
+                        MetricChart("Exercise", "${week.map { it.exercise }.average().toInt()} min", week.map { it.exercise.toFloat() }, ExerciseGreen, week = week)
+                        MetricChart("Steps", week.map { it.steps }.average().toInt().grouped(), week.map { it.steps.toFloat() }, StepViolet, week = week)
+                    }
+                }
             }
         }
     }
@@ -267,11 +288,7 @@ internal fun CategoriesScreen(open: (String) -> Unit) {
         PageTitle("All Categories", "SUMMARY")
         Category.entries.forEach { category ->
             Panel(Modifier.fillMaxWidth(), onClick = { open("category/${category.name}") }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconDisc(category.icon)
-                    Text(category.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    FitnessIcon(Glyph.Chevron, TextMuted, 15.dp)
-                }
+                NavigationRow(category.label, category.icon)
             }
         }
     }

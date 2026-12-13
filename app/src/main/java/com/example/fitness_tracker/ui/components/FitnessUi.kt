@@ -30,6 +30,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,6 +160,24 @@ internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean =
     ) {
         icon?.let { FitnessIcon(it, tint, 20.dp) }
         Text(label, color = tint, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun GoalAdjustButton(symbol: String, description: String, enabled: Boolean, tint: Color = MovePink, onClick: () -> Unit) {
+    Button(onClick, enabled = enabled, modifier = Modifier.size(52.dp).semantics { contentDescription = description },
+        shape = CircleShape, contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = tint, contentColor = ScreenBlack)) {
+        Text(symbol, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+internal fun NavigationRow(label: String, icon: Glyph? = null) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { IconDisc(it) }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        FitnessIcon(Glyph.Chevron, TextMuted, 18.dp)
     }
 }
 

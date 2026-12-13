@@ -89,18 +89,19 @@ internal class FitnessRepository(private val store: FitnessStore) {
         require(log.id > 0 && log.seconds in 0..604800 && log.date <= LocalDate.now())
         // Ignore a second save of the same session so its minutes and steps are only added once.
         if (state.value.savedSessions.any { it.id == log.id }) return
-        val sessions = state.value.savedSessions + log
+        val before = state.value
         val old = state.value.activity.firstOrNull { it.day.date == log.date }?.day ?: ActivityDay(log.date, 0, 0, 0, 0, 0.0)
         // Merge measured activity once, in the same transaction as the workout.
         val day = old.copy(exercise = Math.addExact(old.exercise, (log.seconds / 60).toInt()),
             steps = Math.addExact(old.steps, log.measurements?.steps ?: 0),
             distance = old.distance + (log.measurements?.metres ?: 0.0) / 1000)
-        store.transaction {
-            store.saveSessions(sessions)
+        val activity = store.transaction {
+            store.appendSession(before.savedSessions.size, log)
+            var entries = before.activity
             // Compare all saved hour buckets so separate workouts can complete the same hour only once.
             val added = log.measurements?.hours.orEmpty()
             val dates = added.keys.map { it.toLocalDate() }.toSet() + log.date
-            val priorHours = state.value.savedSessions.effortByHour(dates)
+            val priorHours = if (added.isEmpty()) emptyMap() else before.savedSessions.effortByHour(dates)
             for (date in dates.sorted()) {
                 val base = if (date == log.date) day else state.value.activity.firstOrNull { it.day.date == date }?.day
                     ?: ActivityDay(date, 0, 0, 0, 0, 0.0)
@@ -112,11 +113,12 @@ internal class FitnessRepository(private val store: FitnessStore) {
                     val previous = priorHours[hour]?.movingMs ?: 0L
                     previous < STAND_THRESHOLD_MS && previous + effort.movingMs >= STAND_THRESHOLD_MS
                 }
-                persistActivity(base.copy(move = base.move + (newEnergy.roundToInt() - oldEnergy.roundToInt()),
+                entries = persistActivity(entries, base.copy(move = base.move + (newEnergy.roundToInt() - oldEnergy.roundToInt()),
                     stand = (base.stand + newHours).coerceAtMost(24)))
             }
+            entries
         }
-        reload()
+        mutableState.value = before.copy(savedSessions = before.savedSessions + log, activity = activity)
     }
     private fun commitProfile(profile: UserProfile) {
         require(profile.dateOfBirth <= LocalDate.now() && profile.heightCm.isFinite() && profile.heightCm in 30.0..275.0 && profile.weightKg.isFinite() && profile.weightKg in 1.0..454.0)
@@ -136,18 +138,30 @@ internal class FitnessRepository(private val store: FitnessStore) {
     }
 
     private fun commitActivity(day: ActivityDay) {
-        store.transaction { persistActivity(day) }
-        reload()
+        val activity = store.transaction { persistActivity(state.value.activity, day) }
+        mutableState.update { it.copy(activity = activity) }
     }
     // Keep the goals that applied on this date so editing today's targets preserves earlier award history.
-    private fun persistActivity(day: ActivityDay) {
+    private fun persistActivity(entries: List<ActivityEntry>, day: ActivityDay): List<ActivityEntry> {
         require(day.date <= LocalDate.now() && day.move >= 0 && day.exercise >= 0 && day.stand in 0..24 && day.steps >= 0 && day.distance.isFinite() && day.distance >= 0)
-        val prior = state.value.activity.firstOrNull { it.day.date == day.date }
+        val position = entries.indexOfFirst { it.day.date == day.date }
+        val prior = entries.getOrNull(position)
         val pending = store.pendingMoveGoal() && day.date == LocalDate.now()
         val entry = ActivityEntry(day, if (pending) state.value.goals else prior?.goals ?: state.value.goals,
             prior?.newMoveGoal == true || (pending && day.move >= state.value.goals.move))
         if (pending && entry.newMoveGoal) store.setPendingMoveGoal(false)
-        val updated = (store.activity().filterNot { it.day.date == day.date } + entry).sortedBy { it.day.date }
+        // Legacy imports may be unordered. Preserve chronological order and collapse edits to one date.
+        val sorted = (1 until entries.size).all { entries[it - 1].day.date < entries[it].day.date }
+        if (sorted && position >= 0) {
+            store.writeActivity(position, entry, replace = true)
+            return entries.toMutableList().apply { set(position, entry) }
+        }
+        if (sorted && (entries.isEmpty() || entries.last().day.date < day.date)) {
+            store.writeActivity(entries.size, entry, replace = false)
+            return entries + entry
+        }
+        val updated = (entries.filterNot { it.day.date == day.date } + entry).sortedBy { it.day.date }
         store.saveActivity(updated)
+        return updated
     }
 }

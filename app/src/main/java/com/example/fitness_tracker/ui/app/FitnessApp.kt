@@ -136,7 +136,6 @@ internal fun FitnessApp(
                                 .takeIf { it.size == 7 } ?: state.week
                         } else state.week,
                         goals, sessions = sessions,
-                        sample = false,
                         goalsByDate = state.activity.associate { it.day.date to it.goals },
                         onSession = { open("session/${it.id}") }
                     )
