@@ -22,6 +22,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("verificationBuild").orNull != "true") {
+                applicationIdSuffix = ".demo"
+            }
+        }
         release {
             optimization {
                 enable = false

@@ -50,6 +50,7 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
+// Build the dashboard from the current week, visible cards, goals and saved workout history.
 @Composable
 internal fun SummaryScreen(
     goals: Goals,
@@ -104,6 +105,7 @@ internal fun SummaryScreen(
     }
 }
 
+// Show today's totals beside the three rings using the same goals for both.
 @Composable
 private fun ActivityCard(today: ActivityDay, goals: Goals, onClick: (() -> Unit)? = null) {
     Panel(Modifier.fillMaxWidth(), onClick = onClick) {
@@ -239,6 +241,7 @@ private fun MetricChart(
 
 private fun LocalDate.weekdayLabel() = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
 
+// Choose the chart or session list for the category the user opened.
 @Composable
 internal fun CategoryDetails(category: Category, sessions: List<WorkoutLog>, week: List<ActivityDay> = FitnessState(loading = false).week, onSession: (WorkoutLog) -> Unit) {
     ScreenColumn {
@@ -274,6 +277,7 @@ internal fun CategoriesScreen(open: (String) -> Unit) {
     }
 }
 
+// Let the user choose which cards appear on the dashboard.
 @Composable
 internal fun EditSummaryScreen(cards: Set<Category>, save: (Set<Category>) -> Unit) {
     var selection by rememberSaveable { mutableStateOf(cards.map { it.name }) }

@@ -4,6 +4,7 @@ import java.time.LocalDate
 
 // stores biometric data of the user
 // biometric details use metric units so future sensor calculations need no UI conversions
+// Store health details in metric units so changing display units preserves the saved values.
 internal data class UserProfile(
     val dateOfBirth: LocalDate,
     val sex: BiologicalSex,

@@ -9,6 +9,7 @@ import com.example.fitness_tracker.data.FitnessRepository
 import com.example.fitness_tracker.data.FitnessStore
 import com.example.fitness_tracker.notifications.FitnessNotifications
 
+// Create one repository for the app so every screen reads the same saved activity.
 class AthlimaApplication : Application() {
 
     internal lateinit var repository: FitnessRepository
@@ -19,6 +20,7 @@ class AthlimaApplication : Application() {
         repository = FitnessRepository(FitnessStore(this))
         notifications.createChannel()
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            // Wait for settings to load before scheduling or cancelling the hourly reminder.
             repository.state.filter { !it.loading && it.storageError == null }
                 .map { it.account.standReminders }.distinctUntilChanged().collect {
                     com.example.fitness_tracker.notifications.StandReminder.schedule(this@AthlimaApplication)

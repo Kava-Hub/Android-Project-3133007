@@ -43,6 +43,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
+// Display the saved photo when available and use account initials as a fallback.
 @Composable
 internal fun AccountAvatar(account: AccountSettings, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -53,6 +54,7 @@ internal fun AccountAvatar(account: AccountSettings, modifier: Modifier = Modifi
     else Image(bitmap!!.asImageBitmap(), "Profile photo", modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop)
 }
 
+// Open account settings and handle actions on the user's stored data.
 @Composable
 internal fun ProfileScreen(account: AccountSettings, open: (String) -> Unit, erase: () -> Unit) {
     val context = LocalContext.current
@@ -170,7 +172,7 @@ internal fun UnitsScreen(account: AccountSettings, save: (AccountSettings) -> Un
         MeasureUnits.entries.forEach { units ->
             Panel(Modifier.fillMaxWidth(), onClick = { save(account.copy(units = units)) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (units == MeasureUnits.Metric) "Metric · cm, kg, km" else "Imperial · ft, lb, mi", Modifier.weight(1f))
+                    Text(if (units == MeasureUnits.Metric) "Metric: cm, kg, km" else "Imperial: ft, lb, mi", Modifier.weight(1f))
                     RadioButton(account.units == units, { save(account.copy(units = units)) })
                 }
             }
@@ -179,6 +181,7 @@ internal fun UnitsScreen(account: AccountSettings, save: (AccountSettings) -> Un
     }
 }
 
+// Report the selected value as the user scrolls through the picker.
 @Composable
 private fun Wheel(values: List<String>, selected: Int, label: String, modifier: Modifier = Modifier, select: (Int) -> Unit) {
     val list = rememberLazyListState(selected.coerceIn(values.indices))
@@ -217,6 +220,7 @@ private fun Wheel(values: List<String>, selected: Int, label: String, modifier: 
     }
 }
 
+// Edit health details in the selected units and convert them to the stored metric values.
 @Composable
 internal fun HealthDetailsScreen(profile: UserProfile?, units: MeasureUnits, save: (UserProfile) -> Unit) {
     var year by rememberSaveable { mutableIntStateOf(profile?.dateOfBirth?.year ?: 2000) }

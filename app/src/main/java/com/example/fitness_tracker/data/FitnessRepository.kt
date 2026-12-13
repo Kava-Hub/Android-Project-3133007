@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 
+// Keep the saved records together and build the week, award list and newest-first history for the UI.
 internal data class FitnessState(
     val goals: Goals = Goals(),
     val goalsConfirmed: Boolean = false,
@@ -23,7 +24,7 @@ internal data class FitnessState(
     val storageError: String? = null,
     val friends: List<Friend> = emptyList(),
 ) {
-    val awards get() = Awards.evaluate(activity)
+    val awards get() = Awards.evaluate(activity.filter { it.day.date <= LocalDate.now() })
     val week get() = (6 downTo 0).map { offset ->
         val date = LocalDate.now().minusDays(offset.toLong())
         activity.firstOrNull { it.day.date == date }?.day ?: ActivityDay(date, 0, 0, 0, 0, 0.0)
@@ -31,6 +32,7 @@ internal data class FitnessState(
     val sessions get() = savedSessions.asReversed()
 }
 
+// Run storage operations in the order they arrive and publish the resulting state to the screens.
 internal class FitnessRepository(private val store: FitnessStore) {
     private val mutableState = MutableStateFlow(FitnessState())
     val state = mutableState.asStateFlow()
@@ -46,6 +48,7 @@ internal class FitnessRepository(private val store: FitnessStore) {
             }
         }
     }
+    // Place a marker behind pending writes so callers can wait for them to finish.
     suspend fun awaitIdle() {
         val completed = CompletableDeferred<Unit>()
         check(queue.trySend { completed.complete(Unit) }.isSuccess)
@@ -56,6 +59,7 @@ internal class FitnessRepository(private val store: FitnessStore) {
         mutableState.value = FitnessState(store.goals(), store.goalsConfirmed(), store.visibleCards(), store.sessions(),
             store.profile(), store.onboardingComplete(), store.account(), store.activity(), loading = false, friends = store.friends())
     }
+    // Queue each change on the storage coroutine and check for a previous storage error before writing.
     private fun dispatch(action: () -> Unit) {
         check(queue.trySend { check(state.value.storageError == null) { "Storage unavailable" }; action() }.isSuccess)
     }
@@ -83,6 +87,7 @@ internal class FitnessRepository(private val store: FitnessStore) {
     }
     private fun commitSession(log: WorkoutLog) {
         require(log.id > 0 && log.seconds in 0..604800 && log.date <= LocalDate.now())
+        // Ignore a second save of the same session so its minutes and steps are only added once.
         if (state.value.savedSessions.any { it.id == log.id }) return
         val sessions = state.value.savedSessions + log
         val old = state.value.activity.firstOrNull { it.day.date == log.date }?.day ?: ActivityDay(log.date, 0, 0, 0, 0, 0.0)
@@ -99,6 +104,7 @@ internal class FitnessRepository(private val store: FitnessStore) {
             for (date in dates.sorted()) {
                 val base = if (date == log.date) day else state.value.activity.firstOrNull { it.day.date == date }?.day
                     ?: ActivityDay(date, 0, 0, 0, 0, 0.0)
+                // Round the combined energy before and after this save so small fractions carry across workouts.
                 val oldEnergy = priorHours.filterKeys { it.toLocalDate() == date }.values.sumOf { it.activeKcal }
                 val increments = added.filterKeys { it.toLocalDate() == date }
                 val newEnergy = oldEnergy + increments.values.sumOf { it.activeKcal }
@@ -133,6 +139,7 @@ internal class FitnessRepository(private val store: FitnessStore) {
         store.transaction { persistActivity(day) }
         reload()
     }
+    // Keep the goals that applied on this date so editing today's targets preserves earlier award history.
     private fun persistActivity(day: ActivityDay) {
         require(day.date <= LocalDate.now() && day.move >= 0 && day.exercise >= 0 && day.stand in 0..24 && day.steps >= 0 && day.distance.isFinite() && day.distance >= 0)
         val prior = state.value.activity.firstOrNull { it.day.date == day.date }

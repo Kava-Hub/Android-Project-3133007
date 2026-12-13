@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.DayOfWeek
 import java.time.temporal.TemporalAdjusters
 
+// Pair a day's totals with its goals so awards can be recalculated from history.
 internal data class ActivityEntry(val day: ActivityDay, val goals: Goals, val newMoveGoal: Boolean = false)
 internal data class AwardStatus(val id: String, val title: String, val symbol: String, val detail: String,
     val progress: Int, val target: Int, val count: Int = 0, val earned: LocalDate? = null) {
@@ -12,6 +13,7 @@ internal data class AwardStatus(val id: String, val title: String, val symbol: S
 }
 internal object Awards {
     val milestones = listOf(100, 365, 500, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 2750, 3000)
+    // Score one record per date in calendar order so streaks and first-earned dates are reproducible.
     fun evaluate(records: List<ActivityEntry>): List<AwardStatus> {
         val days = records.associateBy { it.day.date }.values.sortedBy { it.day.date }
         val moved = days.filter { it.day.move >= it.goals.move }
@@ -37,6 +39,7 @@ internal object Awards {
             previous = entry.day.date
         }
         result += AwardStatus("streak", "Longest Move Streak", "X", "Consecutive dates reaching the Move goal. A missing date breaks the streak.", longest, maxOf(1, longest), earned = streakDate)
+        // Start each week on Monday. All seven dates must qualify to earn a perfect week.
         val weeks = days.groupBy { it.day.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
         for (kind in listOf("Move", "Exercise", "Stand", "All Activity")) {
             fun hit(e: ActivityEntry) = when (kind) {

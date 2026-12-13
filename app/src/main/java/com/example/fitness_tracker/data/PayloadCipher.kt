@@ -4,11 +4,14 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+// Use AES-GCM to encrypt each payload and check it when reading it back.
 internal class PayloadCipher(private val key: SecretKey) {
     fun encrypt(bytes: ByteArray, label: String): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
+        // Bind the encrypted bytes to their storage label so moving them to another label fails verification.
         cipher.updateAAD(label.toByteArray(Charsets.UTF_8))
+        // Prefix the encrypted payload and authentication tag with the format version and IV needed to read it.
         return byteArrayOf(1) + cipher.iv + cipher.doFinal(bytes)
     }
 

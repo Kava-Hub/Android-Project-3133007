@@ -68,6 +68,7 @@ import kotlin.math.sin
 internal val CardShape = RoundedCornerShape(22.dp)
 internal val RingColors = listOf(MovePink, ExerciseGreen, StandCyan)
 
+// Apply shared press feedback and expose the control's role to accessibility services.
 @Composable
 internal fun Modifier.press(
     role: Role = Role.Button,
@@ -146,8 +147,8 @@ internal fun Panel(
 }
 
 @Composable
-internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean = false, icon: Glyph? = null) {
-    val tint = if (primary) ScreenBlack else FocusGreen
+internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean = false, icon: Glyph? = null,
+    tint: Color = if (primary) ScreenBlack else FocusGreen) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).press(onClick = onClick)
             .background(if (primary) FocusGreen else CardGrey).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -191,6 +192,7 @@ internal fun IconDisc(icon: Glyph, tint: Color = FocusGreen, size: Dp = 42.dp) {
     ) { FitnessIcon(icon, tint, size * 0.52f) }
 }
 
+// Draw Move, Exercise and Stand from the outside in using each total as a fraction of its goal.
 @Composable
 internal fun ActivityRings(
     progress: List<Float>,
@@ -224,6 +226,7 @@ internal fun ActivityRings(
 
             val shades = listOf(MovePink70 to MovePink90, ExerciseGreen70 to ExerciseGreen90, StandCyan70 to StandCyan90)[index]
             val complete = fraction >= 1f
+            // Use the remainder after complete turns to place the tip when a goal is exceeded.
             val lapSweep = (fraction % 1f) * 360f
             val endAngle = startAngle + lapSweep
             val endRadians = endAngle * PI / 180
@@ -304,6 +307,7 @@ internal enum class Glyph {
     Steps, Route, Trend, Clock, Play, Pause, Stop, Edit, Grid, Close
 }
 
+// Draw each glyph on a common coordinate grid and scale it to the requested icon size.
 @Suppress("ModifierParameter")
 @Composable
 internal fun FitnessIcon(glyph: Glyph, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.example.fitness_tracker.ui.components.press
 import com.example.fitness_tracker.ui.theme.*
 
+// Display one selectable option within a row of choices.
 @Composable
 internal fun RowScope.ChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(

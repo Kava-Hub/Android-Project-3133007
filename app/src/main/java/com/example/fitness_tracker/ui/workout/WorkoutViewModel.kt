@@ -16,8 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+// Supply the workout screen with elapsed seconds, pause state and the end-confirmation state.
 internal data class WorkoutState(val seconds: Long = 0, val running: Boolean = false, val ending: Boolean = false)
 
+// Own the session timer, sensor totals and permission choices across screen recreation.
 internal class WorkoutViewModel(private val savedState: SavedStateHandle) : ViewModel() {
 
     private var sessionId: Long = savedState["sessionId"] ?: newSessionId().also { savedState["sessionId"] = it }
@@ -39,13 +41,16 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
     var locationStatus by mutableStateOf("")
     var measurements by mutableStateOf(WorkoutMeasurements())
         private set
+    private var city: String? = null
     private var tracker: WorkoutSensors? = null
 
     fun enableMeasurements() { measuring = true }
 
+    // Start a new sampling period with the existing totals when a measured workout resumes.
     fun attach(context: Context, type: WorkoutType, weightKg: Double?) {
         if (!measuring || !timer.running || tracker != null) return
-        tracker = WorkoutSensors(context, type, MotionFilter(type, measurements, weightKg = weightKg ?: 70.0)).also {
+        tracker = WorkoutSensors(context, type, MotionFilter(type, measurements, weightKg = weightKg ?: 70.0),
+            resolveCity = city == null, onCity = { city = it }).also {
             sensorStatus = it.start()
             if (locationAllowed) locationStatus = it.enableLocation()
         }
@@ -55,6 +60,7 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         locationAllowed = enabled
         if (enabled) locationStatus = tracker?.enableLocation() ?: "Location enabled for this workout"
         else {
+            city = null
             tracker?.disableLocation()
             locationStatus = "Location off"
         }
@@ -69,8 +75,10 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         tracker = null
     }
 
+    // Release listeners and clear measurements and consent before using the model for another session.
     private fun resetMeasurements() {
         detach()
+        city = null
         measuring = false
         locationAllowed = false
         reviewLocation = false
@@ -124,13 +132,15 @@ internal class WorkoutViewModel(private val savedState: SavedStateHandle) : View
         ending = true
         publish()
     }
+    // Resume after cancelling the end dialog only if the timer was running when it opened.
     fun dismissEnd() {
         ending = false
         if (resumeAfterDismiss) timer = timer.resume(SystemClock.elapsedRealtime())
         resumeAfterDismiss = false
         publish()
     }
-    fun log(type: WorkoutType) = WorkoutLog(sessionId, type, state.value.seconds, LocalDate.now(), measurements.takeIf { measuring })
+    // Include optional measurements and the city according to the choices made for this session.
+    fun log(type: WorkoutType) = WorkoutLog(sessionId, type, state.value.seconds, LocalDate.now(), measurements.takeIf { measuring }, city.takeIf { locationAllowed })
     fun clear() {
         resetMeasurements()
         timer = WorkoutTimer()

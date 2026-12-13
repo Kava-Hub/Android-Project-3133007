@@ -35,11 +35,12 @@ import com.example.fitness_tracker.sensors.effortByHour
 import com.example.fitness_tracker.sensors.STAND_THRESHOLD_MS
 import kotlin.math.roundToInt
 
+// Show the selected day's rings, hourly activity and sessions from the supplied week.
 @Composable
 internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: String = "Activity",
     highlight: String? = null, sample: Boolean = false, goalsByDate: Map<java.time.LocalDate, Goals> = emptyMap(), sessions: List<WorkoutLog> = emptyList(), onSession: (WorkoutLog) -> Unit = {}) {
     if (week.isEmpty()) { ScreenColumn { PageTitle(title); Text("No activity recorded yet") }; return }
-    var selected by rememberSaveable { mutableIntStateOf(week.lastIndex) }
+    var selected by rememberSaveable { mutableIntStateOf(week.indexOfFirst { it.date == java.time.LocalDate.now() }.takeIf { it >= 0 } ?: week.lastIndex) }
     val day = week[selected.coerceIn(week.indices)]
     val dayGoals = goalsByDate[day.date] ?: goals
     val scroll = rememberScrollState()
@@ -55,7 +56,7 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
                 verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 ActivityRings(day.progress(dayGoals), Modifier.fillMaxWidth().height(280.dp),
                     "Move ${day.move} of ${dayGoals.move}, Exercise ${day.exercise} of ${dayGoals.exercise}, Stand ${day.stand} of ${dayGoals.stand}", arrows = true)
-                Text(if (sample) "Sample activity · hourly breakdown" else "Recorded daily totals", color = TextMuted, fontSize = 12.sp)
+                Text(if (sample) "Sample activity: hourly breakdown" else "Recorded daily totals", color = TextMuted, fontSize = 12.sp)
                 AnimatedContent(day.date, label = "Selected day") { date ->
                     val hours = remember(sessions, date) { sessions.effortByHour(setOf(date)) }
                     val chosen = week.first { it.date == date }
@@ -101,12 +102,12 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
                         // calculate daily walking speed by combining measured walks
                         val measured = sessions.filter { it.date == date && it.measurements != null }
                         if (measured.isNotEmpty()) {
-                            Text("Estimated flights climbed · ${measured.sumOf { it.measurements!!.flights }}")
+                            Text("Estimated flights climbed: ${measured.sumOf { it.measurements!!.flights }}")
                             val walks = measured.filter { it.type == WorkoutType.Walk }
                             val walkingMs = walks.sumOf { it.measurements!!.observedMs }
                             if (walkingMs > 0) {
                                 val kilometresPerHour = walks.sumOf { it.measurements!!.metres } * 3600 / walkingMs
-                                Text("Average walking speed · ${kilometresPerHour.kilometres()}/h")
+                                Text("Average walking speed: ${kilometresPerHour.kilometres()}/h")
                             }
                         }
                         SectionTitle("Workouts", chosen.date.shortDate())
@@ -157,7 +158,7 @@ internal fun ActivityDetails(week: List<ActivityDay>, goals: Goals, title: Strin
             Text(total, color = tint, fontSize = 13.sp)
             return@Column
         }
-        Text(if (selected >= 0) "%02d:00 · %d %s".format(selected, bins[selected], if (stand) "stand hour" else if (label == "Move") "kcal" else "min") else "Tap a bar for hourly details", color = TextMuted, fontSize = 12.sp)
+        Text(if (selected >= 0) "%02d:00: %d %s".format(selected, bins[selected], if (stand) "stand hour" else if (label == "Move") "kcal" else "min") else "Tap a bar for hourly details", color = TextMuted, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth().height(100.dp).padding(top = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val max = bins.maxOrNull()?.coerceAtLeast(1) ?: 1
             bins.forEachIndexed { hour, count ->

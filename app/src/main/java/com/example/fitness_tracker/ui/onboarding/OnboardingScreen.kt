@@ -52,6 +52,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+// Connect setup actions to the view model and Android's notification permission request.
 @Composable
 internal fun OnboardingRoute(model: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory)) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -76,6 +77,7 @@ internal fun OnboardingRoute(model: OnboardingViewModel = viewModel(factory = On
     }
 }
 
+// Display the form and navigation controls for the current setup step.
 @Composable
 internal fun OnboardingScreen(
     state: OnboardingState,

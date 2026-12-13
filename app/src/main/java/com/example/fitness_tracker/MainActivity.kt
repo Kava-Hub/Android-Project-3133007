@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         const val REVIEW_LOCATION = "com.example.fitness_tracker.REVIEW_LOCATION"
     }
 
+    // Apply the system bar colours and open the Compose screen with the activity's workout model.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(

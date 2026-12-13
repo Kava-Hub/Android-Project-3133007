@@ -15,6 +15,7 @@ import com.example.fitness_tracker.ui.components.*
 import com.example.fitness_tracker.ui.theme.*
 import java.time.LocalDate
 
+// Edit the selected day's totals and pass the completed entry back to the repository.
 @Composable
 internal fun LogActivityScreen(records: List<com.example.fitness_tracker.domain.ActivityEntry>, save: (ActivityDay) -> Unit) {
     val context = LocalContext.current

@@ -5,7 +5,8 @@ import androidx.compose.runtime.setValue
 
 import com.example.fitness_tracker.data.*
 import com.example.fitness_tracker.ui.components.*
-import com.example.fitness_tracker.ui.workout.formatTimer
+import com.example.fitness_tracker.sensors.WorkoutMeasurements
+import kotlin.math.roundToLong
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.fitness_tracker.ui.theme.*
 import java.util.Locale
 
+// List the workout types and let the user reopen a saved session.
 @Composable
 internal fun WorkoutScreen(sessions: List<WorkoutLog>, open: (String) -> Unit) {
     val suggestion = sessions.firstOrNull()?.type ?: WorkoutType.Walk
@@ -59,7 +61,7 @@ internal fun WorkoutScreen(sessions: List<WorkoutLog>, open: (String) -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Eyebrow("SUGGESTED WORKOUT", FocusGreen)
                     Text(suggestion.label, style = MaterialTheme.typography.headlineSmall)
-                    Text("${suggestion.minutes} min · ${suggestion.detail}", color = Color(0xFFC4D1AB))
+                    Text("${suggestion.minutes} min: ${suggestion.detail}", color = Color(0xFFC4D1AB))
                 }
                 Box(Modifier.size(60.dp).clip(CircleShape).background(FocusGreen), contentAlignment = Alignment.Center) {
                     FitnessIcon(suggestion.icon, ScreenBlack, 32.dp)
@@ -89,6 +91,7 @@ internal fun WorkoutScreen(sessions: List<WorkoutLog>, open: (String) -> Unit) {
     }
 }
 
+// Choose a target duration before starting the timer.
 @Composable
 internal fun PrepareWorkout(type: WorkoutType, start: (Int) -> Unit) {
     var minutes by rememberSaveable { mutableIntStateOf(type.minutes) }
@@ -112,12 +115,13 @@ internal fun PrepareWorkout(type: WorkoutType, start: (Int) -> Unit) {
     }
 }
 
+// Show live time and measurements and handle pause, end and save actions.
 @Composable
 internal fun ActiveWorkout(
     type: WorkoutType, target: Int, state: WorkoutState, model: WorkoutViewModel,
-    weightKg: Double?, sessions: List<WorkoutLog>,
+    weightKg: Double?,
     togglePause: () -> Unit, end: () -> Unit, dismissEnd: () -> Unit,
-    onSave: () -> Unit, onDiscard: () -> Unit,
+    onSave: () -> Unit,
 ) {
     BackHandler(enabled = !state.ending) { end() }
     val seconds = state.seconds
@@ -126,6 +130,7 @@ internal fun ActiveWorkout(
         PageTitle(type.label, if (state.running) "WORKOUT IN PROGRESS" else "WORKOUT PAUSED")
         WorkoutBadge(type)
         Panel(Modifier.fillMaxWidth()) {
+            if (model.measuring) WorkoutMetrics(model.measurements)
             Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Eyebrow("ELAPSED TIME", FocusGreen)
                 Text(
@@ -152,45 +157,73 @@ internal fun ActiveWorkout(
             }
         }
         ActionButton(if (state.running) "Pause" else "Resume", togglePause, primary = true, icon = if (state.running) Glyph.Pause else Glyph.Play)
-        ActionButton("End Workout", { end() }, icon = Glyph.Stop)
-        WorkoutSensorPanel(type, state.running, model, weightKg, sessions)
+        ActionButton("End Workout", { end() }, icon = Glyph.Stop, tint = MovePink)
+        WorkoutSensorPanel(type, state.running, model, weightKg)
     }
 
     if (state.ending) {
         AlertDialog(
             onDismissRequest = dismissEnd,
-            title = { Text("Workout Summary") },
-            text = {
-                Column {
-                    Text("${type.label} · ${formatTimer(seconds)}")
-                    if (model.measuring) {
-                        MeasurementText(type, model.measurements)
-                        Text("Save these workout totals encrypted on this device? Discard deletes the unsaved readings.")
-                    }
-                }
-            },
+            title = { Text("End Workout?") },
             confirmButton = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (seconds > 0) ActionButton("Save Session", onSave, primary = true, icon = Glyph.Check)
-                    ActionButton("Discard", onDiscard)
-                    ActionButton("Keep Going", dismissEnd)
-                }
-            }
+                ActionButton("Save Session", onSave, primary = true, icon = Glyph.Check)
+            },
+            dismissButton = { ActionButton("Keep Going", dismissEnd) }
         )
     }
 }
 
+// Read the saved log to show the workout duration and any recorded measurements.
 @Composable
 internal fun WorkoutSessionScreen(log: WorkoutLog) {
+    val distance = log.measurements?.let { (it.metres / 1000).kilometres() } ?: "—"
     ScreenColumn {
-        PageTitle(log.type.label, log.date.displayDate())
-        WorkoutBadge(log.type)
-        Panel(Modifier.fillMaxWidth()) {
-            Eyebrow("DURATION", FocusGreen)
-            Text(formatTimer(log.seconds), style = MaterialTheme.typography.headlineLarge)
-            // Reuse the live labels when reviewing a saved workout.
-            log.measurements?.let { MeasurementText(log.type, it) }
+        IconDisc(log.type.icon, size = 72.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            log.city?.let { Text(it, color = TextMuted) }
+            Text(log.type.label, style = MaterialTheme.typography.headlineLarge, color = Color.White)
+            Text(distance, style = MaterialTheme.typography.headlineMedium, color = ExerciseGreen)
+            Text(log.date.displayDate(), color = TextMuted)
         }
+        SectionTitle("Workout Details")
+        Panel(Modifier.fillMaxWidth()) { WorkoutMetrics(log.measurements, log.seconds) }
+    }
+}
+
+@Composable
+private fun WorkoutMetrics(totals: WorkoutMeasurements?, duration: Long? = null) {
+    val distance = totals?.let { (it.metres / 1000).kilometres() } ?: "—"
+    val imperial = LocalMeasureUnits.current == MeasureUnits.Imperial
+    val pace = if (totals != null && totals.metres > 0 && totals.observedMs > 0) {
+        val unitMetres = if (imperial) 1609.344 else 1000.0
+        val seconds = (totals.observedMs / 1000.0 * unitMetres / totals.metres).roundToLong()
+        String.format(Locale.US, "%d:%02d /%s", seconds / 60, seconds % 60, if (imperial) "mi" else "km")
+    } else "—"
+    val energy = totals?.takeIf { it.tracksEffort }?.hours?.values?.sumOf { it.activeKcal }
+        ?.let { String.format(Locale.US, "%.1f kcal", it) } ?: "—"
+    val steps = totals?.steps?.grouped() ?: "—"
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (duration != null) {
+                val time = String.format(Locale.US, "%d:%02d:%02d", duration / 3600, duration / 60 % 60, duration % 60)
+                WorkoutMetric("Workout Time", time, TimeYellow, Modifier.weight(1f))
+            } else WorkoutMetric("Steps", steps, StepViolet, Modifier.weight(1f))
+            WorkoutMetric("Distance", distance, DistanceBlue, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            WorkoutMetric("Active Kilocalories", energy, MovePink, Modifier.weight(1f))
+            if (duration != null) WorkoutMetric("Steps", steps, StepViolet, Modifier.weight(1f))
+            else WorkoutMetric("Avg Pace", pace, StandCyan, Modifier.weight(1f))
+        }
+        if (duration != null) WorkoutMetric("Avg Pace", pace, StandCyan, Modifier)
+    }
+}
+
+@Composable
+private fun WorkoutMetric(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, color = Color.White, style = MaterialTheme.typography.titleSmall)
+        Text(value, color = color, style = MaterialTheme.typography.headlineSmall)
     }
 }
 

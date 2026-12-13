@@ -1,6 +1,7 @@
 package com.example.fitness_tracker.data
 
 internal enum class MeasureUnits { Metric, Imperial }
+// Keep display preferences, profile identity and notification choices together.
 internal data class AccountSettings(
     val name: String = "Athlima User",
     val avatar: String? = null,

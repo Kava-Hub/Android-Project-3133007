@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+// Set the text sizes and weights used by Material screens throughout the app.
 internal val Typography = Typography(
     headlineLarge = TextStyle(
         fontSize = 36.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp

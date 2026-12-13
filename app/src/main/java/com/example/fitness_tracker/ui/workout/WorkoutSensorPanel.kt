@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -21,21 +20,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.fitness_tracker.MainActivity
-import com.example.fitness_tracker.data.MeasureUnits
 import com.example.fitness_tracker.data.WorkoutType
-import com.example.fitness_tracker.sensors.WorkoutMeasurements
 import com.example.fitness_tracker.sensors.outdoors
 import com.example.fitness_tracker.ui.components.*
-import com.example.fitness_tracker.data.WorkoutLog
-import com.example.fitness_tracker.sensors.effortByHour
-import com.example.fitness_tracker.sensors.STAND_THRESHOLD_MS
-import java.time.LocalDateTime
-import java.util.Locale
 
 private const val invitationId = 3187
 
+// Let the user enable motion sensors and separately choose location for an outdoor session.
 @Composable
-internal fun WorkoutSensorPanel(type: WorkoutType, running: Boolean, model: WorkoutViewModel, weightKg: Double?, sessions: List<WorkoutLog>) {
+internal fun WorkoutSensorPanel(type: WorkoutType, running: Boolean, model: WorkoutViewModel, weightKg: Double?) {
     val context = LocalContext.current
     val manager = context.getSystemService(NotificationManager::class.java)
     var invitationShown by remember { mutableStateOf(false) }
@@ -47,6 +40,7 @@ internal fun WorkoutSensorPanel(type: WorkoutType, running: Boolean, model: Work
         model.setLocation(allowed)
     }
 
+    // Attach listeners while this screen is resumed. Leaving the screen freezes the measured totals.
     LifecycleResumeEffect(running, model.measuring) {
         if (running && model.measuring) model.attach(context.applicationContext, type, weightKg)
         onPauseOrDispose { model.detach() }
@@ -67,23 +61,16 @@ internal fun WorkoutSensorPanel(type: WorkoutType, running: Boolean, model: Work
                 .setContentTitle("Allow location for this workout?")
                 .setContentText("Review how location improves distance estimates.")
                 .setContentIntent(review).addAction(0, "Review permission", review)
-                .setAutoCancel(true).setOnlyAlertOnce(true).build())
+                .setSilent(true).setAutoCancel(true).setOnlyAlertOnce(true).build())
         }
         onDispose { manager?.cancel(invitationId) }
     }
 
-    Panel(Modifier.fillMaxWidth()) {
+    if (!model.measuring || type.outdoors) Panel(Modifier.fillMaxWidth()) {
         if (!model.measuring) {
             Text("Measure workout in real time with sensors and track your effort and stand hours.")
             ActionButton("Use workout sensors", model::enableMeasurements)
         } else {
-            MeasurementText(type, model.measurements)
-            // Display workout progress metrics
-            val hour = LocalDateTime.now().withMinute(0).withSecond(0).withNano(0)
-            val savedMs = remember(sessions, hour) {
-                sessions.effortByHour(setOf(hour.toLocalDate()))[hour]?.movingMs ?: 0L
-            }
-            val activeMs = model.measurements.hours[hour]?.movingMs ?: 0L
             if (type.outdoors) {
                 Text(model.locationStatus.ifEmpty { "Location off" })
                 ActionButton(if (model.locationAllowed) "Turn location off" else "Use location", {
@@ -104,7 +91,7 @@ internal fun WorkoutSensorPanel(type: WorkoutType, running: Boolean, model: Work
     if (type.outdoors && model.measuring && model.reviewLocation) {
         AlertDialog(onDismissRequest = { model.reviewLocation = false },
             title = { Text("Use location for this workout?") },
-            text = { Text("Location helps calculate distance, pace and elevation while this workout is open. You can turn off the location at any time.") },
+            text = { Text("Location helps calculate distance, pace and elevation. Android can look up a city for your saved session. You can turn off the location at any time.") },
             confirmButton = { TextButton(onClick = {
                 model.reviewLocation = false
                 if (permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
@@ -113,26 +100,5 @@ internal fun WorkoutSensorPanel(type: WorkoutType, running: Boolean, model: Work
                 } else request.launch(permissions)
             }) { Text("Allow location") } },
             dismissButton = { TextButton(onClick = { model.reviewLocation = false }) { Text("Keep off") } })
-    }
-}
-
-@Composable
-internal fun MeasurementText(type: WorkoutType, totals: WorkoutMeasurements) {
-    if (totals.tracksEffort) {
-        val energy = totals.hours.values.sumOf { it.activeKcal }
-        Text(String.format(Locale.getDefault(), "Active calories %.1f kcal", energy))
-        val qualified = totals.hours.values.count { it.movingMs >= STAND_THRESHOLD_MS }
-        Text("Stand hours reached in this workout · $qualified")
-    }
-    // Cycling uses outdoor distance. Indoor workouts show detected movement time.
-    if (type == WorkoutType.Walk || type == WorkoutType.Run) {
-        Text("${totals.steps} steps")
-        Text("${totals.flights} flights climbed")
-    }
-    if (type.outdoors) {
-        val imperial = LocalMeasureUnits.current == MeasureUnits.Imperial
-        val speed = if (imperial) totals.speedKmh / 1.609344 else totals.speedKmh
-        val unit = if (imperial) "mph" else "km/h"
-        Text("Distance: ${(totals.metres / 1000).kilometres()}")
     }
 }

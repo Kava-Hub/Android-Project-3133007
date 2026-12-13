@@ -21,6 +21,7 @@ internal data class OnboardingState(
     val errors: Map<String, String> = emptyMap(),
 )
 
+// Restore the setup step and draft fields when Android recreates the screen.
 internal class OnboardingViewModel(
     private val repository: FitnessRepository,
     private val savedState: SavedStateHandle,
@@ -54,6 +55,7 @@ internal class OnboardingViewModel(
         val previous = (state.value.step.ordinal - 1).coerceAtLeast(0)
         update(state.value.copy(step = OnboardingStep.entries[previous], errors = emptyMap()))
     }
+    // Validate and save the current step before moving to the next part of setup.
     fun next() {
         val current = state.value
         when (current.step) {

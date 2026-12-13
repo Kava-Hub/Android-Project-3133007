@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 
+// Store each payload in an encrypted SQLite row identified by its category and position.
 internal class EncryptedDatabase private constructor(private val context: Context) :
     SQLiteOpenHelper(context, "fitness.db", null, 1) {
     private val cipher by lazy { StorageKey.cipher() }
@@ -18,6 +19,7 @@ internal class EncryptedDatabase private constructor(private val context: Contex
         error("Unsupported database migration from schema $oldVersion to $newVersion")
     }
 
+    // Commit related changes together. An exception rolls back the transaction.
     @Synchronized fun <T> transaction(block: () -> T): T {
         val db = writableDatabase
         db.beginTransaction()
@@ -25,6 +27,7 @@ internal class EncryptedDatabase private constructor(private val context: Contex
         finally { db.endTransaction() }
     }
 
+    // Copy the old preferences once and clear them after the database transaction succeeds.
     @Synchronized fun migrate() {
         val legacy = context.getSharedPreferences("fitness", Context.MODE_PRIVATE)
         transaction {
@@ -37,14 +40,46 @@ internal class EncryptedDatabase private constructor(private val context: Contex
                     } else text
                     write(name, migratedText)
                 }
+                if (context.packageName.endsWith(".demo") && legacy.all.isEmpty()) {
+                    val demo = context.assets.open("december-demo.json").bufferedReader().use {
+                        org.json.JSONObject(it.readText())
+                    }
+                    for (category in collections) write(category, demo.getJSONArray(category).toString())
+                }
                 writableDatabase.execSQL("INSERT INTO migration(version) VALUES(1)")
             }
+            if (context.packageName.endsWith(".demo")) installDemoAwardHistory()
+
         }
 
         check(legacy.edit().clear().commit()) { "Legacy storage cleanup failed" }
         check(context.deleteSharedPreferences("fitness")) { "Legacy storage removal failed" }
     }
 
+    // Fill missing demo dates once without overwriting activity already recorded for those dates.
+    private fun installDemoAwardHistory() {
+        val installed = readableDatabase.rawQuery("SELECT 1 FROM migration WHERE version=2", null)
+            .use { it.moveToFirst() }
+        if (installed) return
+        val sessions = JSONArray(getString("sessions", "[]"))
+        if ((0 until sessions.length()).any { sessions.getJSONObject(it).getLong("id") == 20261210L }) {
+            val current = JSONArray(getString("activity", "[]"))
+            val dates = (0 until current.length()).map { current.getJSONObject(it).getString("date") }.toSet()
+            val history = context.assets.open("december-demo.json").bufferedReader().use {
+                org.json.JSONObject(it.readText()).getJSONArray("awardHistory")
+            }
+            val combined = JSONArray()
+            for (i in 0 until history.length()) {
+                val entry = history.getJSONObject(i)
+                if (entry.getString("date") !in dates) combined.put(entry)
+            }
+            for (i in 0 until current.length()) combined.put(current.getJSONObject(i))
+            write("activity", combined.toString())
+        }
+        writableDatabase.execSQL("INSERT INTO migration(version) VALUES(2)")
+    }
+
+    // Decrypt rows in position order to rebuild a stored list or read a single value.
     @Synchronized fun getString(name: String, fallback: String?): String? {
         val rows = readableDatabase.query("records", arrayOf("position", "payload"), "category=?", arrayOf(name), null, null, "position").use { cursor ->
             buildList { while (cursor.moveToNext()) add(cipher.decrypt(cursor.getBlob(1), "$name:${cursor.getInt(0)}").toString(Charsets.UTF_8)) }
@@ -58,6 +93,7 @@ internal class EncryptedDatabase private constructor(private val context: Contex
         val array = JSONArray(it); (0 until array.length()).map { i -> array.getString(i) }.toSet()
     } ?: fallback
 
+    // Replace changed rows and remove leftover positions when a saved list gets shorter.
     private fun write(name: String, value: String?) {
         val db = writableDatabase
         if (value == null) { db.delete("records", "category=?", arrayOf(name)); return }
@@ -77,6 +113,7 @@ internal class EncryptedDatabase private constructor(private val context: Contex
     }
 
     fun edit() = Editor()
+    // Collect related field changes and write them together when the caller uses apply().
     inner class Editor {
         private val changes = linkedMapOf<String, String?>()
         fun putString(name: String, value: String?) = apply { changes[name] = value }

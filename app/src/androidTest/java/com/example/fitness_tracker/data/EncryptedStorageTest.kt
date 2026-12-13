@@ -49,6 +49,18 @@ class EncryptedStorageTest {
         database.close()
         assertEquals(2, store.sessions().size)
     }
+    @Test fun cityRoundTripsAlongsideSessionsWithoutLocation() {
+        val store = FitnessStore(context)
+        store.initialize()
+        val walk = WorkoutLog(1, WorkoutType.Walk, 900, LocalDate.now(), city = "Dublin")
+        val run = WorkoutLog(2, WorkoutType.Run, 300, LocalDate.now())
+        store.saveSessions(listOf(walk, run))
+        assertEquals(listOf(walk, run), store.sessions())
+        val export = org.json.JSONObject(store.exportOwnData()).getJSONArray("sessions")
+        assertEquals("Dublin", export.getJSONObject(0).getString("city"))
+        assertFalse(export.getJSONObject(1).has("city"))
+    }
+
     @Test fun failedMigrationKeepsLegacySourceAndRollsBack() {
         val legacy = context.getSharedPreferences("fitness", Context.MODE_PRIVATE)
         legacy.edit().putString("sessions", "invalid JSON").commit()

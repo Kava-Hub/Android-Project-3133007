@@ -8,9 +8,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
+// Convert Kotlin models to stored values and rebuild them when the app opens.
 internal class FitnessStore(private val context: Context) {
     private val prefs = EncryptedDatabase.get(context)
 
+    // Migrate older records and profile photos before the repository reads them.
     fun initialize() {
         prefs.migrate()
         val old = account().avatar
@@ -27,6 +29,7 @@ internal class FitnessStore(private val context: Context) {
         path?.let { java.io.File(it) }?.takeIf { it.parentFile == context.filesDir && it.name.startsWith("avatar-") }?.delete()
     }
     fun deleteAvatars() { context.filesDir.listFiles()?.filter { it.name.startsWith("avatar-") }?.forEach { it.delete() } }
+    // Rebuild the friend cards and their daily totals for the Sharing tab.
     fun friends(): List<Friend> {
         val array = JSONArray(prefs.getString("friends", "[]"))
         return List(array.length()) { i ->
@@ -76,6 +79,7 @@ internal class FitnessStore(private val context: Context) {
     fun <T> transaction(block: () -> T): T = prefs.transaction(block)
     fun erase() = prefs.erase()
 
+    // Read the user's profile, sessions, activity and settings together for the JSON export.
     fun exportOwnData(): String = transaction {
         JSONObject().put("formatVersion", 1)
             .put("profile", prefs.getString("profile", null)?.let(::JSONObject) ?: JSONObject.NULL)
@@ -101,6 +105,7 @@ internal class FitnessStore(private val context: Context) {
             .putInt("stand", goals.stand).putBoolean("goals_confirmed", true).apply()
     }
 
+    // Read each workout and restore its measurements when the record includes them.
     fun sessions(): List<WorkoutLog> = run {
         val array = JSONArray(prefs.getString("sessions", "[]") ?: "[]")
         List(array.length()) { index ->
@@ -119,6 +124,7 @@ internal class FitnessStore(private val context: Context) {
                             }
                         }.orEmpty(), tracksEffort = m.has("hours"))
                 },
+                city = item.optString("city").takeIf { it.isNotBlank() },
             )
         }
     }
@@ -128,7 +134,7 @@ internal class FitnessStore(private val context: Context) {
         sessions.forEach { session ->
             array.put(JSONObject().put("id", session.id).put("type", session.type.name)
                 .put("seconds", session.seconds).put("date", session.date.toString()).apply {
-                    // Write only consented totals inside the existing encrypted session record.
+                    session.city?.let { put("city", it) }
                     session.measurements?.let { m -> put("measurements", JSONObject()
                         .put("steps", m.steps).put("metres", m.metres).put("flights", m.flights)
                         .put("observedMs", m.observedMs).put("movingMs", m.movingMs).apply {
@@ -173,6 +179,7 @@ internal class FitnessStore(private val context: Context) {
             .putBoolean("goal_completions", account.goalCompletions).putBoolean("activity_sharing", account.activitySharing).apply()
     }
 
+    // Load daily totals together with the goals used to score that day.
     fun activity(): List<ActivityEntry> = run {
         val array = JSONArray(prefs.getString("activity", "[]"))
         List(array.length()) { i ->

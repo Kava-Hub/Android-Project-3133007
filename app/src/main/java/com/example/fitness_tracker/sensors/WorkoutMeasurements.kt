@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.max
 
+// Keep the totals for this session, including sampled time and the time with evidence of movement.
 internal data class WorkoutMeasurements(
     val steps: Int = 0,
     val metres: Double = 0.0,
@@ -21,11 +22,13 @@ internal data class WorkoutMeasurements(
 }
 
 internal const val STAND_THRESHOLD_MS = 90_000L
+// Keep movement time and estimated active energy for one local clock hour.
 internal data class HourEffort(val movingMs: Long = 0, val activeKcal: Double = 0.0) {
     operator fun plus(other: HourEffort) =
         HourEffort(movingMs + other.movingMs, activeKcal + other.activeKcal)
 }
 
+// Split a movement interval at each hour boundary so activity either side of midnight gets the correct date.
 internal fun addMovement(hours: Map<LocalDateTime, HourEffort>, start: Instant, durationMs: Long,
                          zone: ZoneId, kcalPerHour: Double): Map<LocalDateTime, HourEffort> {
     val updated = hours.toMutableMap()
@@ -89,11 +92,12 @@ internal class MotionFilter(
     }
 
     fun tick(ms: Long, wallMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
-        // Count time observed olny during this sampling period.
+        // Count elapsed time from the previous tick in this sampling period.
         val previous = lastTick ?: ms
         val elapsed = (ms - previous).coerceAtLeast(0)
         val from = maxOf(previous, motionSince)
         val until = minOf(ms, evidenceUntil)
+        // Count only the overlap between this tick and the interval supported by sensor readings.
         val moving = if (until > from) until - from else 0L
         var hours = totals.hours
         if (moving > 0) {
@@ -132,6 +136,7 @@ internal class MotionFilter(
         val supported = ms - rotationAt in 0..300 && rotation > 0.25
         val peak = impulse > threshold * (if (supported) 0.8 else 1.15)
         if (peak) motion(ms, impulse / 7)
+        // Wait for the signal to drop before counting another peak. Allow at least 260 ms between steps.
         if (impulse < threshold * 0.2) armed = true
         if (!peak || !armed || ms - lastStep < 260) return
         armed = false
@@ -163,6 +168,7 @@ internal class MotionFilter(
         if (rise < max(1.0, uncertainty)) return
         climb += rise
         valley = altitude
+        // Count one flight for every three metres of accepted climb and keep the remainder for the next rise.
         val flights = (climb / 3.0).toInt()
         climb -= flights * 3.0
         totals = totals.copy(flights = totals.flights + flights)

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.fitness_tracker.ui.theme.*
 
+// List saved workouts and open their details when a selection callback is supplied.
 @Composable
 internal fun SessionHistory(sessions: List<WorkoutLog>, onSelect: ((WorkoutLog) -> Unit)? = null) {
     Panel(Modifier.fillMaxWidth()) {

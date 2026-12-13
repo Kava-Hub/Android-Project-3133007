@@ -49,12 +49,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.fitness_tracker.ui.theme.*
 
+private val demoStart = java.time.LocalDate.of(2026, 12, 10)
+
 private enum class FitnessTab(val title: String, val glyph: Glyph) {
     Summary("Summary", Glyph.Rings),
     Workout("Workout", Glyph.Run),
     Sharing("Sharing", Glyph.People),
 }
 
+// Read the latest app state and choose between setup, the main tabs and a detail screen.
 @Composable
 internal fun FitnessApp(
     model: FitnessViewModel = viewModel(factory = FitnessViewModel.Factory),
@@ -76,8 +79,10 @@ internal fun FitnessApp(
     val goalsConfirmed = state.goalsConfirmed
     val cards = state.cards
     val sessions = state.sessions
+    val isDemo = androidx.compose.ui.platform.LocalContext.current.packageName.endsWith(".demo")
 
     var tab by rememberSaveable { mutableStateOf(FitnessTab.Summary) }
+    // Keep a stack of detail screens so Back returns to the previous selection.
     var path by rememberSaveable { mutableStateOf(listOf<String>()) }
     val pages = rememberSaveableStateHolder()
     val route = path.lastOrNull()
@@ -117,6 +122,7 @@ internal fun FitnessApp(
                 }
             }
 
+            // Give each destination its own saved UI state when switching between screens.
             pages.SaveableStateProvider(route ?: "tab/${tab.name}") {
                 when {
                     route == null -> when (tab) {
@@ -125,7 +131,10 @@ internal fun FitnessApp(
                         FitnessTab.Sharing -> SharingScreen(state.friends, ::open)
                     }
                     route == "activity" -> ActivityDetails(
-                        state.week,
+                        if (isDemo && state.week.last().date in demoStart..demoStart.plusDays(6)) {
+                            state.activity.map { it.day }.filter { it.date in demoStart..demoStart.plusDays(6) }
+                                .takeIf { it.size == 7 } ?: state.week
+                        } else state.week,
                         goals, sessions = sessions,
                         sample = false,
                         goalsByDate = state.activity.associate { it.day.date to it.goals },
@@ -166,7 +175,6 @@ internal fun FitnessApp(
                             workoutState,
                             workoutModel,
                             state.profile?.weightKg,
-                            sessions,
                             togglePause = workoutModel::togglePause,
                             end = workoutModel::end,
                             dismissEnd = workoutModel::dismissEnd,
@@ -176,10 +184,6 @@ internal fun FitnessApp(
                                 workoutModel.clear()
                                 finishWorkout()
                                 open("session/${log.id}")
-                            },
-                            onDiscard = {
-                                workoutModel.clear()
-                                finishWorkout()
                             },
                         )
                     }

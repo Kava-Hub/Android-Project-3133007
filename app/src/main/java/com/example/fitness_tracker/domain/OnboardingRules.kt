@@ -4,6 +4,7 @@ import com.example.fitness_tracker.data.BiologicalSex
 import com.example.fitness_tracker.data.UserProfile
 import java.time.LocalDate
 
+// Keep unfinished form values as text until all fields pass validation.
 internal data class ProfileDraft(
     val birthDate: String = "",
     val sex: String = "",
@@ -34,6 +35,7 @@ internal data class ProfileDraft(
 
 private fun String.decimal() = trim().replace(',', '.').toDoubleOrNull()
 
+// Share the preset values and step limits between the goal picker and its view model.
 internal object MoveGoalRules {
     const val MIN = 10
     const val MAX = 5000

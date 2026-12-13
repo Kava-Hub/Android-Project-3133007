@@ -6,6 +6,7 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
+// Reuse the app's AES key from Android Keystore, creating it on the first write or read.
 internal object StorageKey {
 
     @Synchronized fun cipher(): PayloadCipher {

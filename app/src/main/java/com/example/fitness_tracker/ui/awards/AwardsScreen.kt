@@ -35,7 +35,7 @@ import com.example.fitness_tracker.ui.theme.*
 import kotlin.collections.filter
 import kotlin.math.*
 
-/** Vector medals remain crisp, have distinct shapes/colors, and need no external bitmap assets. */
+// Vector medals remain crisp, have distinct shapes/colors, and need no external bitmap assets.
 @Composable
 internal fun AwardBadge(award: AwardStatus, modifier: Modifier = Modifier) {
     val palette = when {
@@ -73,6 +73,7 @@ internal fun AwardBadge(award: AwardStatus, modifier: Modifier = Modifier) {
     }
 }
 
+// Display progress towards each award using the results calculated from daily activity.
 @Composable
 internal fun AwardsScreen(awards: List<AwardStatus>, logActivity: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -80,7 +81,7 @@ internal fun AwardsScreen(awards: List<AwardStatus>, logActivity: () -> Unit) {
     val shown = awards.filter { when (filter) { "Earned" -> it.unlocked; "In Progress" -> !it.unlocked; else -> true } }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageTitle("Close Your Rings", "AWARDS")
-        Text("${awards.count { it.unlocked }} of ${awards.size} earned · recorded activity only", color = TextMuted, modifier = Modifier.padding(vertical = 12.dp))
+        Text("${awards.count { it.unlocked }} of ${awards.size} earned: recorded activity only", color = TextMuted, modifier = Modifier.padding(vertical = 12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("All", "Earned", "In Progress").forEach { value -> FilterChip(filter == value, { filter = value }, { Text(value) }) } }
         TextButton(onClick = logActivity) { Text("Log Activity") }
         if (shown.isEmpty()) Text("No awards in this category yet. Log your activity to start.", color = TextMuted)

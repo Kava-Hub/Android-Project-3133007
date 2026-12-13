@@ -8,6 +8,7 @@ import android.content.Intent
 import com.example.fitness_tracker.AthlimaApplication
 import java.time.LocalTime
 
+// Handle the hourly alarm and post a daytime reminder when the account setting is enabled.
 class StandReminder : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) { schedule(context); return }
@@ -16,6 +17,7 @@ class StandReminder : BroadcastReceiver() {
         }
     }
     companion object {
+        // Cancel any previous alarm before applying the current reminder setting.
         fun schedule(context: Context) {
             val alarm = context.getSystemService(AlarmManager::class.java)
 

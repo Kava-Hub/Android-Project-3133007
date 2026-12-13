@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.fitness_tracker.ui.theme.*
 
+// Show highlights from the stored friend list and open a friend's week when selected.
 @Composable
 internal fun SharingScreen(friends: List<Friend>, open: (String) -> Unit) {
     ScreenColumn {
@@ -40,7 +41,7 @@ internal fun SharingScreen(friends: List<Friend>, open: (String) -> Unit) {
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                SectionTitle("Activity Rings", "Today")
+                SectionTitle("Activity Rings", "Latest shared day")
                 friends.forEachIndexed { index, friend ->
                     Panel(Modifier.fillMaxWidth(), onClick = { open("friend/$index") }) {
                         Row(
@@ -53,6 +54,7 @@ internal fun SharingScreen(friends: List<Friend>, open: (String) -> Unit) {
                             Avatar(friend.initials, palette = friend.palette)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(friend.name, style = MaterialTheme.typography.titleMedium)
+                                friend.week.lastOrNull()?.let { Text(it.date.shortDate(), color = TextMuted) }
                                 Text(if (closed == 3) "All rings closed" else "$closed of 3 rings closed", color = TextMuted)
                             }
                             ActivityRings(progress, Modifier.size(43.dp))
